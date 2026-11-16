@@ -1,0 +1,37 @@
+[project]
+name = "stt-api"
+version = "0.1.0"
+description = "La Suite speech-to-text API"
+requires-python = ">=3.14"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi==0.163.1",
+    "uvicorn[standard]==0.54.0",
+    "pydantic==2.14.3",
+    "pydantic-settings==2.16.3",
+    "python-multipart==0.0.33",
+]
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.5",
+    "pre-commit==4.7.0",
+    "pytest==9.2.0",
+    "httpx==0.28.1",
+    "pip-audit==2.10.1",
+]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+extend-select = ["I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pytest.ini_options]
+addopts = "--exitfirst --log-cli-level=INFO"
+testpaths = ["app/tests"]
+pythonpath = ["."]
+minversion = "8.2.2"
