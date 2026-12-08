@@ -26,30 +26,6 @@ def adapter():
         adapter.close()
 
 
-def test_cut_points_and_clip_limit(adapter):
-    assert adapter._clip_samples(
-        850 * adapter.sample_rate,
-        [0, 60, 255, 290, 290, 302, 545, 546, 580, 595, 845, 850],
-    ) == [
-        (start * adapter.sample_rate, end * adapter.sample_rate)
-        for start, end in [(0, 290), (290, 580), (580, 850)]
-    ]
-    assert adapter._clip_samples(0, None) == []
-
-
-def test_cut_window_boundary_and_hard_cap(adapter):
-    assert adapter._clip_samples(925 * adapter.sample_rate, [240, 255, 509, 745]) == [
-        (start * adapter.sample_rate, end * adapter.sample_rate)
-        for start, end in [(0, 255), (255, 555), (555, 855), (855, 925)]
-    ]
-
-
-@pytest.mark.parametrize("cut_points", [[-1], [21], [10, 5], [float("nan")]])
-def test_rejects_invalid_cut_points(adapter, cut_points):
-    with pytest.raises(ValueError, match="Cut points"):
-        adapter._clip_samples(20 * adapter.sample_rate, cut_points)
-
-
 @pytest.mark.parametrize("word_timestamps", [True, False])
 @pytest.mark.parametrize(
     "request_prompt", [DEFAULT_TRANSCRIPTION_PROMPT, "Transcrivez mot à mot."]
@@ -118,7 +94,7 @@ def test_apply_sends_wav_requests_in_clip_order(
         transport=httpx.MockTransport(handler), headers=client_options
     ) as client:
         monkeypatch.setattr(adapter, "_client", client)
-        words = adapter.apply({"waveform": waveform})
+        words = adapter.apply({"waveform": waveform}, cut_points=[0.9])
     assert clip_starts == [0, sample_rate]
     if word_timestamps:
         assert words == [

@@ -3,7 +3,6 @@
 import logging
 import wave
 from base64 import b64encode
-from bisect import bisect_right
 from io import BytesIO
 from math import isfinite
 from time import perf_counter
@@ -47,31 +46,6 @@ class NemotronSTT:
     @property
     def target_max_duration(self) -> int:
         return self._max_clip_seconds
-
-    def _clip_samples(self, num_samples, cut_points):
-        boundaries = [0]
-        for point in () if cut_points is None else cut_points:
-            point = float(point)
-            if not isfinite(point):
-                raise ValueError("Cut points must be finite timestamps in seconds")
-            sample = round(point * self.sample_rate)
-            if sample < boundaries[-1] or sample > num_samples:
-                raise ValueError("Cut points must be ordered and within the waveform")
-            boundaries.append(sample)
-        max_samples = self.target_max_duration * self.sample_rate
-        preferred_min = (85 * max_samples + 99) // 100
-        clips = []
-        start = 0
-        while num_samples - start > max_samples:
-            limit = start + max_samples
-            # Look for the latest pyannote cut that falls in the final 15%.
-            candidate = boundaries[bisect_right(boundaries, limit) - 1]
-            end = candidate if candidate >= start + preferred_min else limit
-            clips.append((start, end))
-            start = end
-        if start < num_samples:
-            clips.append((start, num_samples))
-        return clips
 
     def _transcribe_clip(self, bounds, *, waveform, prompt):
         start, end = bounds
@@ -161,7 +135,11 @@ class NemotronSTT:
             ) from error
 
     def apply(self, file, cut_points=None):
-        """Transcribe the clips using the prompt bound by the calling service."""
+        """Transcribe fixed-duration clips using the prompt bound by the service.
+
+        Accept cut_points for Pyannote's STT interface. Clip length is governed
+        solely by target_max_duration, and the final clip may be shorter.
+        """
         started = perf_counter()
         try:
             prompt = self.prompt
@@ -173,19 +151,22 @@ class NemotronSTT:
                 prompt += f" The expected primary language code is {self.language}."
             # pyannote supplies a mono tensor resampled to sample_rate.
             waveform = file["waveform"].squeeze(0).cpu().numpy()
-            clips = self._clip_samples(len(waveform), cut_points)
-            duration = len(waveform) / self.sample_rate
+            num_samples = len(waveform)
+            max_samples = self.target_max_duration * self.sample_rate
+            clip_starts = range(0, num_samples, max_samples)
+            duration = num_samples / self.sample_rate
             logger.info(
                 "Prepared Nemotron audio in %.3fs (audio=%.3fs, clips=%d, "
                 "clip_limit=%ds, word_timestamps=%s)",
                 perf_counter() - started,
                 duration,
-                len(clips),
+                len(clip_starts),
                 self.target_max_duration,
                 self.word_timestamps,
             )
             words = []
-            for clip in clips:
+            for start in clip_starts:
+                clip = (start, min(start + max_samples, num_samples))
                 text, clip_words = self._transcribe_clip(
                     clip, waveform=waveform, prompt=prompt
                 )
@@ -197,7 +178,7 @@ class NemotronSTT:
                 "Finished Nemotron ASR in %.3fs (audio=%.3fs, clips=%d, words=%d)",
                 elapsed,
                 duration,
-                len(clips),
+                len(clip_starts),
                 len(words),
             )
             return words

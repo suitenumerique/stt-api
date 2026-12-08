@@ -73,11 +73,10 @@ retained. `score` is `null` when unavailable.
 Send `-F 'word_timestamps=false'` to skip CTC alignment and get the raw clip
 transcripts joined in the order pyannote supplies them. The response includes
 a top-level `text` field and empty `segments` and `word_segments` lists.
-Pyannote still prepares the audio and supplies cut points.
+Pyannote still prepares the audio.
 
-When more audio remains than fits in a single clip, the API chooses the
-latest pyannote cut in the final 15% of the allowed window. If that window
-has no cut point, the API splits at the configured maximum duration.
+Nemotron splits audio into clips of `NEMOTRON_MAX_CLIP_SECONDS`, with a
+shorter final clip when needed.
 
 ## Configuration
 
