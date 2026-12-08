@@ -11,4 +11,5 @@ jobs:
     uses: suitenumerique/ci/.github/workflows/_project-quality.yml@ca6401ac83e981e5b0a94f06f68baaa6e6d0a436 # v0.0.1
     with:
       print_check_paths: app
-      codespell_ignore_words: "thirdparty"
+      # The French transcription prompts in the README and tests use mot and projet.
+      codespell_ignore_words: "thirdparty,mot,projet"
