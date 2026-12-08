@@ -18,6 +18,7 @@ def normalize_transcription(result: dict) -> AudioTranscription:
     Assign boundary words once, preferring their speaker, timestamp overlap,
     and then the nearest turn. Preserve native turn text and boundaries.
     """
+    started = perf_counter()
     segments = [
         Segment(
             start=turn["start"],
@@ -40,6 +41,7 @@ def normalize_transcription(result: dict) -> AudioTranscription:
     ]
     if words and not segments:
         raise ValueError("Pyannote returned words without speaker turns")
+    matching_started = perf_counter()
     for word in words:
         candidates = [s for s in segments if word.speaker and s.speaker == word.speaker]
         candidates = candidates or segments
@@ -52,9 +54,22 @@ def normalize_transcription(result: dict) -> AudioTranscription:
             return overlap, -distance
 
         max(candidates, key=match).words.append(word)
-    return AudioTranscription(
+    payload_started = perf_counter()
+    transcription = AudioTranscription(
         segments=segments, word_segments=[word.model_dump() for word in words]
     )
+    finished = perf_counter()
+    logger.info(
+        "Normalized transcription in %.3fs (segments=%d, words=%d, "
+        "build_models=%.3fs, match_words=%.3fs, build_payload=%.3fs)",
+        finished - started,
+        len(segments),
+        len(words),
+        matching_started - started,
+        payload_started - matching_started,
+        finished - payload_started,
+    )
+    return transcription
 
 
 class TranscriptionService:
