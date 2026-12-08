@@ -80,6 +80,21 @@ def audio_transcriptions(
             description="Maximum speaker count for Pyannote diarization.",
         ),
     ] = None,
+    diarization_vad_sensitivity: Annotated[
+        float | None,
+        Form(ge=-5, le=5, description="Sensitivity of Pyannote speech detection."),
+    ] = None,
+    diarization_crosstalk_sensitivity: Annotated[
+        float | None,
+        Form(
+            ge=-5,
+            le=5,
+            description="Sensitivity of Pyannote overlapping speech detection.",
+        ),
+    ] = None,
+    diarization_verbose: Annotated[
+        bool | None, Form(description="Enable verbose output from the Pyannote SDK.")
+    ] = None,
 ) -> AudioTranscription:
     """Transcribe and diarize audio, following Meet WhisperX's response contract.
 
@@ -89,9 +104,8 @@ def audio_transcriptions(
     settings and the output token limit apply to every clip. Word alignment
     enables speaker labels in the response.
 
-    **Diarization (Pyannote)** uses `diarization_num_speakers`,
-    `diarization_min_speakers`, and `diarization_max_speakers`.
-    Provide either an exact speaker count or bounds.
+    **Diarization (Pyannote)** uses the `diarization_*` fields. Provide either
+    an exact speaker count or bounds.
     """
     if (
         transcription_model is not None
@@ -151,4 +165,7 @@ def audio_transcriptions(
             num_speakers=diarization_num_speakers,
             min_speakers=diarization_min_speakers,
             max_speakers=diarization_max_speakers,
+            vad_sensitivity=diarization_vad_sensitivity,
+            crosstalk_sensitivity=diarization_crosstalk_sensitivity,
+            verbose=diarization_verbose,
         )

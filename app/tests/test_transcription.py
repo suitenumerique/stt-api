@@ -139,7 +139,14 @@ def test_failed_nemotron_client_setup_releases_diarization(
         ),
     ],
 )
-def test_speaker_counts_reach_pyannote(backend, settings, fields, expected_counts):
+def test_diarization_options_reach_pyannote(backend, settings, fields, expected_counts):
+    if fields:
+        fields = {
+            **fields,
+            "diarization_vad_sensitivity": "0",
+            "diarization_crosstalk_sensitivity": "5",
+            "diarization_verbose": "false",
+        }
     with TestClient(create_app(settings)) as client:
         response = client.post(
             "/v1/audio/transcriptions",
@@ -148,9 +155,14 @@ def test_speaker_counts_reach_pyannote(backend, settings, fields, expected_count
         )
     assert response.status_code == 200
     backend.return_value.transcribe.assert_called_once()
-    assert backend.return_value.transcribe.call_args.kwargs == dict(
+    expected_options = dict(
         zip(("num_speakers", "min_speakers", "max_speakers"), expected_counts)
     )
+    if fields:
+        expected_options.update(
+            vad_sensitivity=0.0, crosstalk_sensitivity=5.0, verbose=False
+        )
+    assert backend.return_value.transcribe.call_args.kwargs == expected_options
 
 
 @pytest.mark.parametrize("fail", [False, True])

@@ -63,6 +63,9 @@ def test_openapi_declares_prompt_default(client):
         "diarization_num_speakers",
         "diarization_min_speakers",
         "diarization_max_speakers",
+        "diarization_vad_sensitivity",
+        "diarization_crosstalk_sensitivity",
+        "diarization_verbose",
     }
     prompt = fields["properties"]["transcription_prompt"]
     assert prompt["type"] == "string"
@@ -75,7 +78,13 @@ def test_inference_boundary_receives_request(client, service_factory):
     paths = []
 
     def transcribe_file(
-        path, language, *, prompt, word_timestamps, generation_options, **speaker_counts
+        path,
+        language,
+        *,
+        prompt,
+        word_timestamps,
+        generation_options,
+        **diarization_options,
     ):
         assert isinstance(path, Path)
         assert path.read_bytes() == b"mock audio"
@@ -84,10 +93,13 @@ def test_inference_boundary_receives_request(client, service_factory):
         assert prompt == "Transcrivez mot à mot."
         assert word_timestamps
         assert generation_options == NemotronGenerationOptions(0.5, 0.8, 42, 1024)
-        assert speaker_counts == {
+        assert diarization_options == {
             "num_speakers": None,
             "min_speakers": 2,
             "max_speakers": 3,
+            "vad_sensitivity": -1.5,
+            "crosstalk_sensitivity": 2.0,
+            "verbose": True,
         }
         paths.append(path)
         return result
@@ -105,6 +117,9 @@ def test_inference_boundary_receives_request(client, service_factory):
         transcription_max_tokens="1024",
         diarization_min_speakers="2",
         diarization_max_speakers="3",
+        diarization_vad_sensitivity="-1.5",
+        diarization_crosstalk_sensitivity="2.0",
+        diarization_verbose="true",
     )
     assert response.status_code == 200
     service.transcribe.assert_called_once()
@@ -167,9 +182,12 @@ def test_invalid_transcription_options(client, fields, status):
         ({"diarization_num_speakers": "2", "diarization_min_speakers": "1"}, 400),
         ({"diarization_num_speakers": "2", "diarization_max_speakers": "3"}, 400),
         ({"diarization_min_speakers": "3", "diarization_max_speakers": "2"}, 400),
+        ({"diarization_vad_sensitivity": "-5.1"}, 422),
+        ({"diarization_crosstalk_sensitivity": "5.1"}, 422),
+        ({"diarization_verbose": "invalid"}, 422),
     ],
 )
-def test_invalid_speaker_counts(client, service_factory, fields, status):
+def test_invalid_diarization_options(client, service_factory, fields, status):
     assert transcribe(client, **fields).status_code == status
     service_factory.return_value.transcribe.assert_not_called()
 

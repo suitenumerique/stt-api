@@ -45,7 +45,7 @@ Send `file` and any options as fields in the `multipart/form-data` request body.
 | ------- | ----------- |
 | Audio upload (required) | `file` |
 | Transcription (Nemotron) | `transcription_model`, `transcription_language`, `transcription_prompt`, `transcription_word_timestamps`, plus the generation settings below |
-| Diarization (Pyannote) | `diarization_num_speakers`, `diarization_min_speakers`, `diarization_max_speakers` |
+| Diarization (Pyannote) | `diarization_num_speakers`, `diarization_min_speakers`, `diarization_max_speakers`, `diarization_vad_sensitivity`, `diarization_crosstalk_sensitivity`, `diarization_verbose` |
 
 Existing callers should update their form field names to the prefixed names
 above. The server ignores the previous unprefixed fields.
@@ -109,6 +109,17 @@ Set `diarization_num_speakers` for an exact speaker count. To constrain a range,
 estimate the count automatically. Counts must be positive integers.
 Combining an exact count with a bound or setting the minimum above the
 maximum returns 400.
+
+PyannoteAI Local 4.2.0 supports these additional request options:
+
+| Body field | SDK default | Purpose |
+| ---------- | ----------- | ------- |
+| `diarization_vad_sensitivity` | `0.0` | Speech detection sensitivity from `-5.0` to `5.0`. Higher values detect more speech. |
+| `diarization_crosstalk_sensitivity` | `0.0` | Overlapping speech detection sensitivity from `-5.0` to `5.0`. Higher values detect more overlap. |
+| `diarization_verbose` | `false` | Enable verbose SDK output in the server logs. |
+
+Omitted fields use the mounted SDK's defaults. Pipeline mode and batch size
+are set at startup through `DIARIZATION_MODE` and `DIARIZATION_BATCH_SIZE`.
 
 ## Configuration
 

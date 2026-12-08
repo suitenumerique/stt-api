@@ -23,7 +23,15 @@ class Pipeline:
     def __init__(self, *, batch_size, mode): ...
 
     def transcribe(
-        self, path, stt, num_speakers=None, min_speakers=None, max_speakers=None
+        self,
+        path,
+        stt,
+        num_speakers=None,
+        min_speakers=None,
+        max_speakers=None,
+        vad_sensitivity=0.0,
+        crosstalk_sensitivity=0.0,
+        verbose=False,
     ): ...
 
     def drop(self): ...

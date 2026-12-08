@@ -124,11 +124,25 @@ class TranscriptionService:
         num_speakers: int | None = None,
         min_speakers: int | None = None,
         max_speakers: int | None = None,
+        vad_sensitivity: float | None = None,
+        crosstalk_sensitivity: float | None = None,
+        verbose: bool | None = None,
     ) -> AudioTranscription:
         """Transcribe the audio using the supplied prompt.
 
         The prompt, language hint, and generation options apply to every clip.
+        Omitted diarization options use the mounted SDK's defaults.
         """
+        # Older mounts can handle requests that omit the new SDK keywords.
+        diarization_options = {
+            name: value
+            for name, value in (
+                ("vad_sensitivity", vad_sensitivity),
+                ("crosstalk_sensitivity", crosstalk_sensitivity),
+                ("verbose", verbose),
+            )
+            if value is not None
+        }
         queued_at = perf_counter()
         # Serialize access to the shared pipeline and per-request STT state.
         with self._lock:
@@ -155,6 +169,7 @@ class TranscriptionService:
                     num_speakers=num_speakers,
                     min_speakers=min_speakers,
                     max_speakers=max_speakers,
+                    **diarization_options,
                 )
                 result = (
                     normalize_transcription(native_result)
