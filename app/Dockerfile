@@ -36,9 +36,9 @@ FROM nvidia/cuda:13.0.2-cudnn-runtime-ubuntu24.04 AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
-# Update system packages and install the API's runtime dependencies.
+# Allow security upgrades to install new dependencies without removing packages.
 RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get -y upgrade && \
+    DEBIAN_FRONTEND=noninteractive apt-get -y --with-new-pkgs upgrade && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates \
         ffmpeg && \
@@ -55,8 +55,10 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
-# Install a standalone CPython build with its standard-library dependencies.
-RUN uv python install --no-bin "${PYTHON_VERSION}"
+# uv installs the API dependencies, so omit the bundled pip and its vendored code.
+RUN uv python install --no-bin "${PYTHON_VERSION}" && \
+    uv pip uninstall --break-system-packages \
+        --python "$(uv python find --managed-python "${PYTHON_VERSION}")" pip
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
