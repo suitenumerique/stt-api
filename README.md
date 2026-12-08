@@ -33,50 +33,72 @@ Protected routes use `Authorization: Bearer <API_KEY>`.
 
 | Method | Path | Behavior |
 | ------ | ---- | -------- |
-| POST | `/v1/audio/transcriptions` | Multipart `file`, optional `model`, `language`, `prompt`, `word_timestamps`, `num_speakers`, `min_speakers`, and `max_speakers` |
+| POST | `/v1/audio/transcriptions` | Transcribe and diarize an audio upload |
 | GET | `/v1/models` | List the configured transcription model |
 | GET | `/v1/models/{model}` | Retrieve the configured model |
 | GET | `/health` | Public health check, empty 200 response |
 | GET | `/info` | Public application name and version |
 
+Send `file` and any options as fields in the `multipart/form-data` request body.
+
+| Purpose | Body fields |
+| ------- | ----------- |
+| Audio upload (required) | `file` |
+| Transcription (Nemotron) | `transcription_model`, `transcription_language`, `transcription_prompt`, `transcription_word_timestamps` |
+| Diarization (Pyannote) | `diarization_num_speakers`, `diarization_min_speakers`, `diarization_max_speakers` |
+
+Existing callers should update their form field names to the prefixed names
+above. The server ignores the previous unprefixed fields.
+
 ```bash
 curl http://localhost:8000/v1/audio/transcriptions \
   -H 'Authorization: Bearer local-development-key' \
   -F 'file=@sample.wav' \
-  -F 'language=fr'
+  -F 'transcription_language=fr' \
+  -F 'diarization_num_speakers=2'
 ```
 
-Omit `language` for automatic detection. If you send `model`, use the ID
-returned by `/v1/models`. Missing files return 422. Empty uploads and
-unsupported language hints return 400. Unknown models return 404. Missing or
-invalid credentials return 403.
+Missing files return 422. Empty uploads return 400. Missing or invalid
+credentials return 403.
 
-Send an optional `prompt` to replace the default transcription instructions
+When using the OpenAI Python SDK, put the prefixed options in `extra_body`,
+for example `extra_body={"transcription_language": "fr", "diarization_num_speakers": 2}`.
+The SDK still requires its own `model` argument. To select a model on this
+server, send `transcription_model` in `extra_body`.
+
+### Transcription (Nemotron)
+
+Omit `transcription_language` for automatic detection. Unsupported language hints return
+400. If you send `transcription_model`, use the ID returned by `/v1/models`. Unknown
+models return 404.
+
+Send an optional `transcription_prompt` to replace the default transcription instructions
 for every audio clip, for example
-`-F 'prompt=Transcrivez mot à mot. Le nom du projet est La Suite numérique.'`.
-Use the language of the audio. If you also pass `language`, the API appends
+`-F 'transcription_prompt=Transcrivez mot à mot. Le nom du projet est La Suite numérique.'`.
+Use the language of the audio. If you also pass `transcription_language`, the API appends
 that language hint to the prompt. An omitted or empty prompt uses the default.
 
-Set `num_speakers` for an exact speaker count, for example
-`-F 'num_speakers=2'`. To constrain a range, set `min_speakers`,
-`max_speakers`, or both. All three default to `None`, which lets pyannote
-estimate the count automatically. Counts must be positive integers.
-Combining an exact count with a bound or setting the minimum above the
-maximum returns 400.
-
-With `word_timestamps=true` (the default), the response contains `segments` with `start`, `end`, `text`, `words`, and
+With `transcription_word_timestamps=true` (the default), the response contains `segments` with `start`, `end`, `text`, `words`, and
 `speaker`. The flat `word_segments` list contains `word`, `start`, `end`,
 `score`, and `speaker`. Each word is assigned to one native speaker turn
 using speaker and timestamp information. Native turn text and boundaries are
 retained. `score` is `null` when unavailable.
 
-Send `-F 'word_timestamps=false'` to skip CTC alignment and get the raw clip
+Send `-F 'transcription_word_timestamps=false'` to skip CTC alignment and get the raw clip
 transcripts joined in the order pyannote supplies them. The response includes
 a top-level `text` field and empty `segments` and `word_segments` lists.
 Pyannote still prepares the audio.
 
 Nemotron splits audio into clips of `NEMOTRON_MAX_CLIP_SECONDS`, with a
 shorter final clip when needed.
+
+### Diarization (Pyannote)
+
+Set `diarization_num_speakers` for an exact speaker count. To constrain a range, set
+`diarization_min_speakers`, `diarization_max_speakers`, or both. Omit all three to let Pyannote
+estimate the count automatically. Counts must be positive integers.
+Combining an exact count with a bound or setting the minimum above the
+maximum returns 400.
 
 ## Configuration
 

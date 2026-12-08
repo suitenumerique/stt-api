@@ -35,8 +35,8 @@ def test_transcription_contract(client, service_factory):
         "score": 1.0,
         "speaker": "SPEAKER_00",
     }
-    assert transcribe(client, language="fr").json() == body
-    assert transcribe(client, prompt="").json() == body
+    assert transcribe(client, transcription_language="fr").json() == body
+    assert transcribe(client, transcription_prompt="").json() == body
     assert service.transcribe.call_args.kwargs["prompt"] == DEFAULT_TRANSCRIPTION_PROMPT
 
 
@@ -45,9 +45,20 @@ def test_openapi_declares_prompt_default(client):
     endpoint = schema["paths"]["/v1/audio/transcriptions"]["post"]
     body = endpoint["requestBody"]["content"]["multipart/form-data"]["schema"]
     fields = schema["components"]["schemas"][body["$ref"].rsplit("/", 1)[-1]]
-    assert "prompt" not in fields["required"]
-    assert fields["properties"]["prompt"]["type"] == "string"
-    assert fields["properties"]["prompt"]["default"] == DEFAULT_TRANSCRIPTION_PROMPT
+    assert fields["required"] == ["file"]
+    assert set(fields["properties"]) == {
+        "file",
+        "transcription_model",
+        "transcription_language",
+        "transcription_prompt",
+        "transcription_word_timestamps",
+        "diarization_num_speakers",
+        "diarization_min_speakers",
+        "diarization_max_speakers",
+    }
+    prompt = fields["properties"]["transcription_prompt"]
+    assert prompt["type"] == "string"
+    assert prompt["default"] == DEFAULT_TRANSCRIPTION_PROMPT
 
 
 def test_inference_boundary_receives_request(client, service_factory):
@@ -64,8 +75,8 @@ def test_inference_boundary_receives_request(client, service_factory):
         assert word_timestamps
         assert speaker_counts == {
             "num_speakers": None,
-            "min_speakers": None,
-            "max_speakers": None,
+            "min_speakers": 2,
+            "max_speakers": 3,
         }
         paths.append(path)
         return result
@@ -73,9 +84,12 @@ def test_inference_boundary_receives_request(client, service_factory):
     service.transcribe.side_effect = transcribe_file
     response = transcribe(
         client,
-        model=DEFAULT_TRANSCRIBE_MODEL,
-        language="fr",
-        prompt="Transcrivez mot à mot.",
+        transcription_model=DEFAULT_TRANSCRIBE_MODEL,
+        transcription_language="fr",
+        transcription_prompt="Transcrivez mot à mot.",
+        transcription_word_timestamps="true",
+        diarization_min_speakers="2",
+        diarization_max_speakers="3",
     )
     assert response.status_code == 200
     service.transcribe.assert_called_once()
@@ -105,16 +119,21 @@ def test_word_timestamps_can_be_disabled(client, service_factory):
         "word_segments": [],
         "text": "Mock unaligned transcript.",
     }
-    response = transcribe(client, word_timestamps="false")
+    response = transcribe(client, transcription_word_timestamps="false")
     assert response.status_code == 200
     assert response.json() == service.transcribe.return_value
     assert service.transcribe.call_args.kwargs["word_timestamps"] is False
-    assert transcribe(client, word_timestamps="invalid").status_code == 422
+    assert (
+        transcribe(client, transcription_word_timestamps="invalid").status_code == 422
+    )
 
 
 @pytest.mark.parametrize(
     ("fields", "status"),
-    [({"model": "missing"}, 404), ({"language": "xx"}, 400)],
+    [
+        ({"transcription_model": "missing"}, 404),
+        ({"transcription_language": "xx"}, 400),
+    ],
 )
 def test_invalid_transcription_options(client, fields, status):
     assert transcribe(client, **fields).status_code == status
@@ -123,12 +142,12 @@ def test_invalid_transcription_options(client, fields, status):
 @pytest.mark.parametrize(
     ("fields", "status"),
     [
-        ({"num_speakers": "0"}, 422),
-        ({"min_speakers": "-1"}, 422),
-        ({"max_speakers": "2.5"}, 422),
-        ({"num_speakers": "2", "min_speakers": "1"}, 400),
-        ({"num_speakers": "2", "max_speakers": "3"}, 400),
-        ({"min_speakers": "3", "max_speakers": "2"}, 400),
+        ({"diarization_num_speakers": "0"}, 422),
+        ({"diarization_min_speakers": "-1"}, 422),
+        ({"diarization_max_speakers": "2.5"}, 422),
+        ({"diarization_num_speakers": "2", "diarization_min_speakers": "1"}, 400),
+        ({"diarization_num_speakers": "2", "diarization_max_speakers": "3"}, 400),
+        ({"diarization_min_speakers": "3", "diarization_max_speakers": "2"}, 400),
     ],
 )
 def test_invalid_speaker_counts(client, service_factory, fields, status):
@@ -193,8 +212,11 @@ def test_configured_model(service_factory):
     settings = Settings(api_key="", transcribe_model="custom/model", _env_file=None)
     with TestClient(create_app(settings, service_factory)) as client:
         assert client.get("/v1/models/custom/model").status_code == 200
-        assert transcribe(client, model="custom/model").status_code == 200
-        assert transcribe(client, model=DEFAULT_TRANSCRIBE_MODEL).status_code == 404
+        assert transcribe(client, transcription_model="custom/model").status_code == 200
+        assert (
+            transcribe(client, transcription_model=DEFAULT_TRANSCRIBE_MODEL).status_code
+            == 404
+        )
 
 
 def test_monitoring_and_docs_are_public(client):

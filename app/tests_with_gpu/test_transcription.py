@@ -32,7 +32,7 @@ def test_real_transcription_response():
             "/v1/audio/transcriptions",
             headers=headers,
             files={"file": (Path(audio_path).name, audio)},
-            data={"word_timestamps": "false"},
+            data={"transcription_word_timestamps": "false"},
         )
     assert response.status_code == 200, response.text
     body = response.json()

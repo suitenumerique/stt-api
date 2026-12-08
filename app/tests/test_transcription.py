@@ -118,10 +118,13 @@ def test_failed_nemotron_client_setup_releases_diarization(
     ("fields", "expected_counts"),
     [
         ({}, (None, None, None)),
-        ({"num_speakers": "2"}, (2, None, None)),
-        ({"min_speakers": "2"}, (None, 2, None)),
-        ({"max_speakers": "4"}, (None, None, 4)),
-        ({"min_speakers": "2", "max_speakers": "2"}, (None, 2, 2)),
+        ({"diarization_num_speakers": "2"}, (2, None, None)),
+        ({"diarization_min_speakers": "2"}, (None, 2, None)),
+        ({"diarization_max_speakers": "4"}, (None, None, 4)),
+        (
+            {"diarization_min_speakers": "2", "diarization_max_speakers": "2"},
+            (None, 2, 2),
+        ),
     ],
 )
 def test_speaker_counts_reach_pyannote(backend, settings, fields, expected_counts):

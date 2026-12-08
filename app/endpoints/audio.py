@@ -18,52 +18,103 @@ logger = logging.getLogger("api")
 @router.post("/audio/transcriptions")
 def audio_transcriptions(
     settings: Annotated[Settings, Depends(get_settings)],
-    file: Annotated[UploadFile, File()],
+    file: Annotated[UploadFile, File(description="Audio to transcribe and diarize.")],
     service: Annotated[TranscriptionService, Depends(get_transcription_service)],
-    model: Annotated[str | None, Form()] = None,
-    language: Annotated[str | None, Form()] = None,
-    prompt: Annotated[
-        str, Form(description="Transcription prompt used for every audio clip.")
+    # Transcription options for Nemotron.
+    transcription_model: Annotated[
+        str | None,
+        Form(
+            description="Nemotron transcription model ID.",
+        ),
+    ] = None,
+    transcription_language: Annotated[
+        str | None,
+        Form(
+            description="Expected primary language for Nemotron.",
+        ),
+    ] = None,
+    transcription_prompt: Annotated[
+        str,
+        Form(
+            description="Nemotron transcription prompt used for every audio clip.",
+        ),
     ] = DEFAULT_TRANSCRIPTION_PROMPT,
-    word_timestamps: Annotated[
-        bool, Form(description="Include CTC word timestamps and speaker labels.")
+    transcription_word_timestamps: Annotated[
+        bool,
+        Form(
+            description="Enable Nemotron CTC word alignment and include speaker labels.",
+        ),
     ] = True,
-    num_speakers: Annotated[
-        int | None, Form(ge=1, description="Exact number of speakers.")
+    # Diarization options for Pyannote.
+    diarization_num_speakers: Annotated[
+        int | None,
+        Form(
+            ge=1,
+            description="Exact speaker count for Pyannote diarization.",
+        ),
     ] = None,
-    min_speakers: Annotated[
-        int | None, Form(ge=1, description="Lower bound on the number of speakers.")
+    diarization_min_speakers: Annotated[
+        int | None,
+        Form(
+            ge=1,
+            description="Minimum speaker count for Pyannote diarization.",
+        ),
     ] = None,
-    max_speakers: Annotated[
-        int | None, Form(ge=1, description="Upper bound on the number of speakers.")
+    diarization_max_speakers: Annotated[
+        int | None,
+        Form(
+            ge=1,
+            description="Maximum speaker count for Pyannote diarization.",
+        ),
     ] = None,
 ) -> AudioTranscription:
     """Transcribe and diarize audio, following Meet WhisperX's response contract.
 
-    This custom response is not the OpenAI transcription response format.
+    Send the audio and options as multipart/form-data request body fields.
+
+    **Transcription (Nemotron)** uses `transcription_model`,
+    `transcription_language`, `transcription_prompt`, and
+    `transcription_word_timestamps`. Word alignment enables speaker labels
+    in the response.
+
+    **Diarization (Pyannote)** uses `diarization_num_speakers`,
+    `diarization_min_speakers`, and `diarization_max_speakers`.
+    Provide either an exact speaker count or bounds.
     """
-    if model is not None and model != settings.transcribe_model:
+    if (
+        transcription_model is not None
+        and transcription_model != settings.transcribe_model
+    ):
         raise HTTPException(status_code=404, detail="Model not found.")
-    if language is not None and language not in settings.supported_languages:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported language '{language}' for transcription.",
-        )
-    if num_speakers is not None and (
-        min_speakers is not None or max_speakers is not None
+    if (
+        transcription_language is not None
+        and transcription_language not in settings.supported_languages
     ):
         raise HTTPException(
             status_code=400,
-            detail="Use either num_speakers or min_speakers and/or max_speakers.",
+            detail=f"Unsupported language '{transcription_language}' for transcription.",
+        )
+    if diarization_num_speakers is not None and (
+        diarization_min_speakers is not None or diarization_max_speakers is not None
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Use either diarization_num_speakers or "
+                "diarization_min_speakers and/or diarization_max_speakers."
+            ),
         )
     if (
-        min_speakers is not None
-        and max_speakers is not None
-        and min_speakers > max_speakers
+        diarization_min_speakers is not None
+        and diarization_max_speakers is not None
+        and diarization_min_speakers > diarization_max_speakers
     ):
         raise HTTPException(
             status_code=400,
-            detail="min_speakers must be less than or equal to max_speakers.",
+            detail=(
+                "diarization_min_speakers must be less than or equal to "
+                "diarization_max_speakers."
+            ),
         )
     # FastAPI runs this synchronous endpoint in its worker pool. Copy in bounded
     # chunks and keep the file alive until inference finishes, including errors.
@@ -76,10 +127,10 @@ def audio_transcriptions(
         logger.info("Received audio upload (bytes=%d)", size)
         return service.transcribe(
             Path(audio.name),
-            language,
-            prompt=prompt,
-            word_timestamps=word_timestamps,
-            num_speakers=num_speakers,
-            min_speakers=min_speakers,
-            max_speakers=max_speakers,
+            transcription_language,
+            prompt=transcription_prompt,
+            word_timestamps=transcription_word_timestamps,
+            num_speakers=diarization_num_speakers,
+            min_speakers=diarization_min_speakers,
+            max_speakers=diarization_max_speakers,
         )
