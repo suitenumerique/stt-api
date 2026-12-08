@@ -1,49 +1,85 @@
 # syntax=docker/dockerfile:1
-FROM python:3.13.18-slim-bookworm AS base
+ARG PYTHON_VERSION=3.13.18
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /usr/local/bin/uv
+FROM ghcr.io/astral-sh/uv:0.13.8 AS uv
+
+FROM python:${PYTHON_VERSION}-slim-bookworm AS local-dev
+
+COPY --from=uv /uv /usr/local/bin/uv
+ENV PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/app/.venv/bin:$PATH"
+
 WORKDIR /app
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock ./
 
-FROM base AS builder
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-build --no-dev --no-editable
+# Install FFmpeg for local runs.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ffmpeg && \
+    rm -rf /var/lib/apt/lists/*
 
-FROM base AS local-dev
-
-ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+# Include the lint and test tools used by the Makefile.
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-build --group dev
+
 COPY ./app ./app
 COPY ./gitlint ./gitlint
 COPY logging-config.yaml ./
+
 EXPOSE 8000
 CMD ["python", "-m", "app.main"]
 
-# Keep production last so builds without --target still publish the runtime image.
-FROM nvidia/cuda:13.0.2-cudnn-runtime-ubuntu24.04 AS production
 
-ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH"
-# Python is built against Debian bookworm's older glibc, compatible with Ubuntu 24.04.
-COPY --from=builder /usr/local/bin/python3.13 /usr/local/bin/python3.13
-COPY --from=builder /usr/local/lib/libpython3.13.so* /usr/local/lib/
-COPY --from=builder /usr/local/lib/python3.13 /usr/local/lib/python3.13
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg ca-certificates libexpat1 libffi8 libbz2-1.0 liblzma5 libsqlite3-0 \
-    && rm -rf /var/lib/apt/lists/* && ldconfig
+FROM nvidia/cuda:13.0.2-cudnn-runtime-ubuntu24.04 AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
+
+# Update system packages and install the API's runtime dependencies.
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get -y upgrade && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates \
+        ffmpeg && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+
+FROM runtime AS builder
+
+ARG PYTHON_VERSION
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_PYTHON_INSTALL_DIR=/opt/python \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+# Install a standalone CPython build with its standard-library dependencies.
+RUN uv python install --no-bin "${PYTHON_VERSION}"
+
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-build --no-dev --no-editable \
+        --managed-python --python "${PYTHON_VERSION}"
+
+
+# Keep production last so it is the default build target.
+FROM runtime AS production
+
+# The virtual environment links to the managed interpreter by absolute path.
+COPY --from=builder /opt/python /opt/python
+COPY --from=builder /app/.venv /app/.venv
+
 ARG DOCKER_USER=1000
-# The CUDA Ubuntu base includes a user with UID 1000.
+# Free UID 1000 for the runtime user when the CUDA base ships an ubuntu account.
 RUN if id ubuntu >/dev/null 2>&1; then userdel ubuntu; fi && \
     groupadd --system stt && \
-    useradd --uid ${DOCKER_USER} --gid stt --create-home stt
-WORKDIR /app
-COPY --from=builder /app/.venv /app/.venv
+    useradd --uid "${DOCKER_USER}" --gid stt --create-home stt
+
 COPY --exclude=tests --exclude=tests_with_gpu ./app ./app
 COPY logging-config.yaml ./
-RUN ln -s python3.13 /usr/local/bin/python3
+
 USER stt
 EXPOSE 8000
-CMD ["python3.13", "-m", "app.main"]
+CMD ["python", "-m", "app.main"]
