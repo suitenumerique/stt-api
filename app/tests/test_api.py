@@ -1,10 +1,10 @@
-from unittest.mock import patch
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.utils.config import Settings
+from app.utils.config import DEFAULT_TRANSCRIBE_MODEL, Settings
 
 
 def transcribe(client, **fields):
@@ -35,15 +35,60 @@ def test_transcription_contract(client):
     assert transcribe(client, language="fr").json() == body
 
 
-def test_inference_boundary_receives_request(client):
-    with patch("app.endpoints.audio.transcribe", return_value={"segments": []}) as mock:
-        response = transcribe(client, model="mock-stt", language="fr")
+def test_inference_boundary_receives_request(client, service_factory):
+    service = service_factory.return_value
+    result = service.transcribe.return_value
+    paths = []
+
+    def transcribe_file(path, language, *, word_timestamps, **speaker_counts):
+        assert isinstance(path, Path)
+        assert path.read_bytes() == b"mock audio"
+        assert not path.suffix
+        assert language == "fr"
+        assert word_timestamps
+        assert speaker_counts == {
+            "num_speakers": None,
+            "min_speakers": None,
+            "max_speakers": None,
+        }
+        paths.append(path)
+        return result
+
+    service.transcribe.side_effect = transcribe_file
+    response = transcribe(client, model=DEFAULT_TRANSCRIBE_MODEL, language="fr")
     assert response.status_code == 200
-    mock.assert_called_once()
-    audio, settings, language = mock.call_args.args
-    assert audio == b"mock audio"
-    assert settings.transcribe_model == "mock-stt"
-    assert language == "fr"
+    service.transcribe.assert_called_once()
+    assert len(paths) == 1
+    assert not paths[0].exists()
+
+
+def test_inference_failure_removes_upload(client, service_factory):
+    paths = []
+
+    def fail(path, language, **options):
+        assert path.read_bytes() == b"mock audio"
+        paths.append(path)
+        raise RuntimeError("inference failed")
+
+    service_factory.return_value.transcribe.side_effect = fail
+    with pytest.raises(RuntimeError, match="inference failed"):
+        transcribe(client)
+    assert len(paths) == 1
+    assert not paths[0].exists()
+
+
+def test_word_timestamps_can_be_disabled(client, service_factory):
+    service = service_factory.return_value
+    service.transcribe.return_value = {
+        "segments": [],
+        "word_segments": [],
+        "text": "Mock unaligned transcript.",
+    }
+    response = transcribe(client, word_timestamps="false")
+    assert response.status_code == 200
+    assert response.json() == service.transcribe.return_value
+    assert service.transcribe.call_args.kwargs["word_timestamps"] is False
+    assert transcribe(client, word_timestamps="invalid").status_code == 422
 
 
 @pytest.mark.parametrize(
@@ -54,20 +99,42 @@ def test_invalid_transcription_options(client, fields, status):
     assert transcribe(client, **fields).status_code == status
 
 
+@pytest.mark.parametrize(
+    ("fields", "status"),
+    [
+        ({"num_speakers": "0"}, 422),
+        ({"min_speakers": "-1"}, 422),
+        ({"max_speakers": "2.5"}, 422),
+        ({"num_speakers": "2", "min_speakers": "1"}, 400),
+        ({"num_speakers": "2", "max_speakers": "3"}, 400),
+        ({"min_speakers": "3", "max_speakers": "2"}, 400),
+    ],
+)
+def test_invalid_speaker_counts(client, service_factory, fields, status):
+    assert transcribe(client, **fields).status_code == status
+    service_factory.return_value.transcribe.assert_not_called()
+
+
 def test_file_required(client):
     assert client.post("/v1/audio/transcriptions").status_code == 422
 
 
-def test_empty_file(client):
+def test_empty_file(client, service_factory):
     response = client.post(
         "/v1/audio/transcriptions", files={"file": ("empty.wav", b"", "audio/wav")}
     )
     assert response.status_code == 400
+    service_factory.return_value.transcribe.assert_not_called()
 
 
 @pytest.mark.parametrize("authorization", [None, "Bearer wrong", "Basic test-key"])
 @pytest.mark.parametrize(
-    "path", ["/v1/models", "/v1/models/mock-stt", "/v1/audio/transcriptions"]
+    "path",
+    [
+        "/v1/models",
+        f"/v1/models/{DEFAULT_TRANSCRIBE_MODEL}",
+        "/v1/audio/transcriptions",
+    ],
 )
 def test_authentication(client, authorization, path):
     client.headers.pop("Authorization")
@@ -79,8 +146,10 @@ def test_authentication(client, authorization, path):
     assert response.status_code == 403
 
 
-def test_explicitly_disabled_authentication():
-    with TestClient(create_app(Settings(api_key="", _env_file=None))) as client:
+def test_explicitly_disabled_authentication(service_factory):
+    with TestClient(
+        create_app(Settings(api_key="", _env_file=None), service_factory)
+    ) as client:
         assert transcribe(client).status_code == 200
         assert client.get("/v1/models").status_code == 200
 
@@ -92,19 +161,19 @@ def test_models(client):
     assert body["object"] == "list"
     assert len(body["data"]) == 1
     model = body["data"][0]
-    assert model["id"] == "mock-stt"
+    assert model["id"] == DEFAULT_TRANSCRIBE_MODEL
     assert model["object"] == "model"
     assert model["type"] == "automatic-speech-recognition"
-    assert client.get("/v1/models/mock-stt").json() == model
+    assert client.get(f"/v1/models/{DEFAULT_TRANSCRIBE_MODEL}").json() == model
     assert client.get("/v1/models/missing").status_code == 404
 
 
-def test_configured_model():
+def test_configured_model(service_factory):
     settings = Settings(api_key="", transcribe_model="custom/model", _env_file=None)
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings, service_factory)) as client:
         assert client.get("/v1/models/custom/model").status_code == 200
         assert transcribe(client, model="custom/model").status_code == 200
-        assert transcribe(client, model="mock-stt").status_code == 404
+        assert transcribe(client, model=DEFAULT_TRANSCRIBE_MODEL).status_code == 404
 
 
 def test_monitoring_and_docs_are_public(client):
@@ -114,7 +183,6 @@ def test_monitoring_and_docs_are_public(client):
     assert client.get("/info").json() == {
         "app_name": "stt-api",
         "app_version": "0.1.0",
-        "mock_inference": True,
     }
     assert client.get("/docs").status_code == 200
     assert client.get("/openapi.json").status_code == 200

@@ -1,16 +1,23 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import Field
+from pydantic import AnyHttpUrl, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_VERSION = "0.1.0"
+DEFAULT_TRANSCRIBE_MODEL = "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-FP8"
 
 
 class Settings(BaseSettings):
     api_key: str
     app_name: str = "stt-api"
     app_version: str = APP_VERSION
-    transcribe_model: str = "mock-stt"
+    transcribe_model: str = DEFAULT_TRANSCRIBE_MODEL
+    nemotron_base_url: AnyHttpUrl | None = None
+    nemotron_api_key: SecretStr | None = None
+    nemotron_max_clip_seconds: int = Field(default=300, ge=1)
+    diarization_batch_size: int = Field(default=8, ge=8)
+    diarization_mode: Literal["accuracy", "balance", "speed"] = "accuracy"
     supported_languages: list[str] = ["en", "fr", "nl", "de"]
     port: int = Field(default=8000, ge=1, le=65535)
     reload: bool = False

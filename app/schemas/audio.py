@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Word(BaseModel):
@@ -22,3 +22,4 @@ class Segment(BaseModel):
 class AudioTranscription(BaseModel):
     segments: list[Segment]
     word_segments: list[dict[str, Any]] | None = None
+    text: str | None = Field(default=None, exclude_if=lambda value: value is None)
