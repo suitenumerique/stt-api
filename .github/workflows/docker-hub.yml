@@ -1,32 +1,53 @@
 name: Docker image
-run-name: Docker image
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - 'main'
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
   pull_request:
-    branches:
-      - 'main'
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   build-and-push:
-    uses: suitenumerique/ci/.github/workflows/_docker-publish.yml@ca6401ac83e981e5b0a94f06f68baaa6e6d0a436 # v0.0.1
-    with:
-      image_name: lasuite/stt-api
-      context: .
-      file: ./app/Dockerfile
-      target: production
-      docker_user: "1000"
-      is_multi_platform: false
-      should_push: ${{ github.event_name != 'pull_request' }}
-      trivy_scan: true
-    secrets:
-      DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
-      DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        with:
+          username: ${{ secrets.DOCKER_HUB_USER }}
+          password: ${{ secrets.DOCKER_HUB_PASSWORD }}
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: lasuite/stt-api
+      - name: Build and scan image
+        uses: suitenumerique/ci/actions/trivy-cache@ca6401ac83e981e5b0a94f06f68baaa6e6d0a436 # v0.0.1
+        with:
+          docker-build-args: >-
+            -f app/Dockerfile --target production --build-arg DOCKER_USER=1000
+          docker-image-name: docker.io/lasuite/stt-api:${{ github.sha }}
+          docker-context: .
+      - name: Build and push image
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: .
+          file: app/Dockerfile
+          target: production
+          platforms: linux/amd64
+          build-args: DOCKER_USER=1000
+          push: ${{ github.event_name != 'pull_request' }}
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
