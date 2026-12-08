@@ -6,17 +6,14 @@ diarization and an external **vLLM** deployment of NVIDIA Nemotron 3.5 Transcrib
 
 ## Development
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.13, which is also the
-Python version used by the production container and mounted SDK.
+Run the development checks with Docker and Make.
 
 ```bash
-uv sync --locked --no-build --python 3.13
-uv run --locked pytest
-uv run --locked ruff check .
-uv run --locked ruff format --check .
-uv run --locked pre-commit install
+make check
 ```
 
+Use `make lint` for Ruff lint and format checks or `make test` for pytest.
+These targets build the `local-dev` image and run the checks in containers.
 The default tests use doubles for the pyannoteAI SDK and the Nemotron HTTP
 endpoint. They run on CPU with public dependencies.
 

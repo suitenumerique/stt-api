@@ -16,7 +16,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "ruff==0.17.5",
-    "pre-commit==4.7.0",
     "pytest==9.2.0",
     "pip-audit==2.10.1",
 ]
