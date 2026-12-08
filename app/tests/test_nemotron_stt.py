@@ -17,6 +17,7 @@ def adapter():
     adapter = NemotronSTT(
         model="custom/nemotron",
         max_clip_seconds=300,
+        timeout_seconds=300,
         base_url="http://nemotron:8000/v1/",
         api_key=SecretStr("nemotron-key"),
     )

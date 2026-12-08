@@ -54,7 +54,13 @@ def test_silence_keeps_empty_lists():
 
 
 @pytest.mark.parametrize(
-    "options", [{"diarization_batch_size": 7}, {"nemotron_max_clip_seconds": 0}]
+    "options",
+    [
+        {"diarization_batch_size": 7},
+        {"nemotron_max_clip_seconds": 0},
+        {"nemotron_timeout_seconds": 0},
+        {"nemotron_timeout_seconds": "inf"},
+    ],
 )
 def test_invalid_inference_settings(options):
     with pytest.raises(ValidationError):
@@ -92,12 +98,18 @@ def test_missing_nemotron_base_url(settings):
         TranscriptionService(settings.model_copy(update={"nemotron_base_url": None}))
 
 
-def test_air_gapped_pipeline_and_nemotron_settings(backend, settings):
+def test_air_gapped_pipeline_and_nemotron_settings(backend, settings, monkeypatch):
+    assert settings.nemotron_timeout_seconds == 300
+    monkeypatch.setenv("NEMOTRON_TIMEOUT_SECONDS", "45.5")
+    settings = Settings(
+        _env_file=None, **settings.model_dump(exclude={"nemotron_timeout_seconds"})
+    )
     with TestClient(create_app(settings)) as client:
         stt = client.app.state.transcription_service.stt
         backend.assert_called_once_with(batch_size=32, mode="accuracy")
         assert isinstance(stt, STT)
         assert (stt.id, stt.target_max_duration) == ("custom/nemotron", 120)
+        assert stt._client.timeout.read == 45.5
         assert not stt._client.is_closed
     backend.return_value.drop.assert_called_once()
     assert stt._client.is_closed

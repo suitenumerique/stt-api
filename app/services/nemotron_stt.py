@@ -32,6 +32,7 @@ class NemotronSTT:
         *,
         model: str,
         max_clip_seconds: int,
+        timeout_seconds: float,
         base_url: str,
         api_key: SecretStr | None,
     ):
@@ -47,7 +48,7 @@ class NemotronSTT:
         headers = {"Authorization": f"Bearer {token}"} if token else None
         self._client = httpx.Client(
             headers=headers,
-            timeout=300,
+            timeout=timeout_seconds,
             trust_env=False,
         )
 

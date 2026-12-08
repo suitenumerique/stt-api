@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic import AnyHttpUrl, Field, FiniteFloat, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_VERSION = "0.1.0"
@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     transcribe_model: str = DEFAULT_TRANSCRIBE_MODEL
     nemotron_base_url: AnyHttpUrl | None = None
     nemotron_api_key: SecretStr | None = None
+    nemotron_timeout_seconds: FiniteFloat = Field(default=300, gt=0)
     nemotron_max_clip_seconds: int = Field(default=300, ge=1)
     diarization_batch_size: int = Field(default=8, ge=8)
     diarization_mode: Literal["accuracy", "balance", "speed"] = "accuracy"

@@ -122,6 +122,7 @@ Environment variables override `.env` values.
 | `TRANSCRIBE_MODEL` | `nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-FP8` | vLLM served model name |
 | `DIARIZATION_BATCH_SIZE` | `8` | Pyannote batch size, minimum 8 |
 | `NEMOTRON_MAX_CLIP_SECONDS` | `300` | Maximum audio seconds per vLLM request, minimum 1 |
+| `NEMOTRON_TIMEOUT_SECONDS` | `300` | HTTP timeout in seconds for each Nemotron request phase. Must be positive and finite |
 | `DIARIZATION_MODE` | `accuracy` | `accuracy`, `balance`, or `speed` |
 | `SUPPORTED_LANGUAGES` | `["en","fr","nl","de"]` | Accepted language hints, as a JSON list |
 | `PORT` | `8000` | Server port |

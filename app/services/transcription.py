@@ -105,6 +105,7 @@ class TranscriptionService:
             self.stt = PyannoteNemotronSTT(
                 model=settings.transcribe_model,
                 max_clip_seconds=settings.nemotron_max_clip_seconds,
+                timeout_seconds=settings.nemotron_timeout_seconds,
                 base_url=str(settings.nemotron_base_url),
                 api_key=settings.nemotron_api_key,
             )
