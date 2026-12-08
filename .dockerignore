@@ -8,3 +8,5 @@ __pycache__
 .agents
 .aws
 .codex
+app/tests
+app/tests_with_gpu

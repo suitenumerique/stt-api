@@ -2,7 +2,7 @@
 name = "stt-api"
 version = "0.1.0"
 description = "La Suite speech-to-text API"
-requires-python = ">=3.14"
+requires-python = ">=3.13,<3.14"
 license = { text = "MIT" }
 dependencies = [
     "fastapi==0.163.1",
@@ -10,6 +10,7 @@ dependencies = [
     "pydantic==2.14.3",
     "pydantic-settings==2.16.3",
     "python-multipart==0.0.33",
+    "httpx==0.28.1",
 ]
 
 [dependency-groups]
@@ -17,7 +18,6 @@ dev = [
     "ruff==0.17.5",
     "pre-commit==4.7.0",
     "pytest==9.2.0",
-    "httpx==0.28.1",
     "pip-audit==2.10.1",
 ]
 
