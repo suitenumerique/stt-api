@@ -20,11 +20,21 @@
 ```text
 <gitmoji>(scope) lowercase title
 
-Mandatory description explaining why.
+Explain why the change was made.
 ```
 
-- No space between the emoji and `(`; one space after `)`.
+- Use the exact emoji from the [Gitmoji catalog](https://gitmoji.dev/),
+  including any variation selector. Put `(` immediately after the emoji and
+  one space after `)`.
 - Use component scopes such as `backend`, `frontend`, `mobile`, `audio-extractor`,
   `ci`, `docker`, `dev`, or `chart`. Join multiple scopes with `/`.
+- Start the subject with a lowercase ASCII letter. Keep the full title to 72
+  characters and omit trailing punctuation and the word `WIP`.
+- Leave a blank line after the title. Write a body of at least 20 characters
+  explaining why the change was made. Wrap body lines at 80 characters.
+- Keep tabs and trailing whitespace out of commit messages.
 - Sign commits (`-S`) and include a sign-off (`--signoff`).
 - Keep each commit focused on one concern, including its tests and documentation.
+- Fold fixup and squash commits into their target commits before opening or
+  updating a pull request. Run `gitlint --commits origin/main..HEAD` locally,
+  substituting the pull request's base branch when it differs.
