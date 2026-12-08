@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
-from app.services.nemotron_stt import NemotronGenerationOptions, NemotronSTT
+from app.services.nemotron_stt import NemotronOptions, NemotronSTT
 
 
 @pytest.fixture
@@ -35,10 +35,9 @@ def test_apply_sends_wav_requests_in_clip_order(
     adapter, monkeypatch, word_timestamps, request_prompt
 ):
     client_options = adapter._client.headers
-    adapter.language = "fr"
-    adapter.prompt = request_prompt
-    adapter.generation_options = NemotronGenerationOptions(0.5, 0.8, 42, 1024)
-    adapter.word_timestamps = word_timestamps
+    adapter.options = NemotronOptions(
+        "fr", request_prompt, word_timestamps, 0.5, 0.8, 42, 1024
+    )
     monkeypatch.setattr(adapter, "_max_clip_seconds", 1)
     clip_starts = []
     sample_rate = adapter.sample_rate
@@ -142,5 +141,5 @@ def test_rejects_incomplete_transcriptions(
             (0, 1),
             waveform=samples,
             prompt="Transcribe",
-            generation_options=NemotronGenerationOptions(0, 1, 0, 2048),
+            options=NemotronOptions(None, "Transcribe", True, 0, 1, 0, 2048),
         )

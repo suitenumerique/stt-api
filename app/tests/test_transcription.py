@@ -6,8 +6,12 @@ from pydantic import ValidationError
 
 from app.main import create_app
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
-from app.services.nemotron_stt import NemotronGenerationOptions, NemotronSTT
-from app.services.transcription import TranscriptionService, normalize_transcription
+from app.services.nemotron_stt import NemotronOptions, NemotronSTT
+from app.services.transcription import (
+    DiarizationOptions,
+    TranscriptionService,
+    normalize_transcription,
+)
 from app.tests.fake_pyannote import STT, install_fake_pyannote
 from app.utils.config import Settings
 
@@ -155,9 +159,13 @@ def test_diarization_options_reach_pyannote(backend, settings, fields, expected_
         )
     assert response.status_code == 200
     backend.return_value.transcribe.assert_called_once()
-    expected_options = dict(
-        zip(("num_speakers", "min_speakers", "max_speakers"), expected_counts)
-    )
+    expected_options = {
+        name: count
+        for name, count in zip(
+            ("num_speakers", "min_speakers", "max_speakers"), expected_counts
+        )
+        if count is not None
+    }
     if fields:
         expected_options.update(
             vad_sensitivity=0.0, crosstalk_sensitivity=5.0, verbose=False
@@ -172,49 +180,46 @@ def test_service_uses_existing_file_and_resets_request_state(
     audio_path = tmp_path / "audio"
     audio_path.write_bytes(b"audio")
 
-    generation_options = NemotronGenerationOptions(0.5, 0.8, 42, 1024)
+    transcription = NemotronOptions(
+        "fr", "Transcrivez mot à mot.", False, 0.5, 0.8, 42, 1024
+    )
+    diarization = DiarizationOptions()
 
     def transcribe(path, adapter, **speaker_counts):
         assert path == str(audio_path)
         assert audio_path.read_bytes() == b"audio"
         assert adapter is service.stt
-        assert adapter.language == "fr"
-        assert adapter.prompt == "Transcrivez mot à mot."
-        assert adapter.generation_options == generation_options
-        assert not adapter.word_timestamps
+        assert adapter.options is transcription
         adapter.unaligned_transcripts.extend(["Hello.", "World."])
         if fail:
             raise RuntimeError("inference failed")
         return native_result
 
     backend.return_value.transcribe.side_effect = transcribe
-    options = {
-        "prompt": "Transcrivez mot à mot.",
-        "word_timestamps": False,
-        "generation_options": generation_options,
-    }
     if fail:
         with pytest.raises(RuntimeError, match="inference failed"):
-            service.transcribe(audio_path, "fr", **options)
+            service.transcribe(
+                audio_path, transcription=transcription, diarization=diarization
+            )
     else:
-        result = service.transcribe(audio_path, "fr", **options)
+        result = service.transcribe(
+            audio_path, transcription=transcription, diarization=diarization
+        )
         assert result.model_dump() == {
             "segments": [],
             "word_segments": [],
             "text": "Hello. World.",
         }
-    assert service.stt.language is None
-    assert service.stt.prompt is None
-    assert service.stt.generation_options is None
-    assert service.stt.word_timestamps
+    assert service.stt.options is None
     assert service.stt.unaligned_transcripts == []
     assert audio_path.read_bytes() == b"audio"
     backend.return_value.transcribe.side_effect = None
     assert service.transcribe(
         audio_path,
-        None,
-        prompt=DEFAULT_TRANSCRIPTION_PROMPT,
-        generation_options=generation_options,
+        transcription=NemotronOptions(
+            None, DEFAULT_TRANSCRIPTION_PROMPT, True, 0, 1, 0, 2048
+        ),
+        diarization=diarization,
     ).segments
 
 

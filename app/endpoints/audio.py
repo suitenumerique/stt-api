@@ -7,8 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT, AudioTranscription
-from app.services.nemotron_stt import NemotronGenerationOptions
-from app.services.transcription import TranscriptionService, get_transcription_service
+from app.services.nemotron_stt import NemotronOptions
+from app.services.transcription import (
+    DiarizationOptions,
+    TranscriptionService,
+    get_transcription_service,
+)
 from app.utils.config import Settings, get_settings
 from app.utils.security import check_api_key
 
@@ -153,19 +157,21 @@ def audio_transcriptions(
         logger.info("Received audio upload (bytes=%d)", size)
         return service.transcribe(
             Path(audio.name),
-            transcription_language,
-            prompt=transcription_prompt,
-            generation_options=NemotronGenerationOptions(
+            transcription=NemotronOptions(
+                language=transcription_language,
+                prompt=transcription_prompt,
+                word_timestamps=transcription_word_timestamps,
                 temperature=transcription_temperature,
                 top_p=transcription_top_p,
                 seed=transcription_seed,
                 max_tokens=transcription_max_tokens,
             ),
-            word_timestamps=transcription_word_timestamps,
-            num_speakers=diarization_num_speakers,
-            min_speakers=diarization_min_speakers,
-            max_speakers=diarization_max_speakers,
-            vad_sensitivity=diarization_vad_sensitivity,
-            crosstalk_sensitivity=diarization_crosstalk_sensitivity,
-            verbose=diarization_verbose,
+            diarization=DiarizationOptions(
+                num_speakers=diarization_num_speakers,
+                min_speakers=diarization_min_speakers,
+                max_speakers=diarization_max_speakers,
+                vad_sensitivity=diarization_vad_sensitivity,
+                crosstalk_sensitivity=diarization_crosstalk_sensitivity,
+                verbose=diarization_verbose,
+            ),
         )

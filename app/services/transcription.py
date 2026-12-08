@@ -1,4 +1,5 @@
 import logging
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
@@ -6,7 +7,7 @@ from time import perf_counter
 from fastapi import Request
 
 from app.schemas.audio import AudioTranscription, Segment, Word
-from app.services.nemotron_stt import NemotronGenerationOptions, NemotronSTT
+from app.services.nemotron_stt import NemotronOptions, NemotronSTT
 from app.utils.config import Settings
 
 logger = logging.getLogger("api")
@@ -72,6 +73,18 @@ def normalize_transcription(result: dict) -> AudioTranscription:
     return transcription
 
 
+@dataclass(frozen=True)
+class DiarizationOptions:
+    """Optional keyword arguments for Pyannote's transcription pipeline."""
+
+    num_speakers: int | None = None
+    min_speakers: int | None = None
+    max_speakers: int | None = None
+    vad_sensitivity: float | None = None
+    crosstalk_sensitivity: float | None = None
+    verbose: bool | None = None
+
+
 class TranscriptionService:
     def __init__(self, settings: Settings):
         if settings.nemotron_base_url is None:
@@ -116,31 +129,18 @@ class TranscriptionService:
     def transcribe(
         self,
         audio_path: Path,
-        language: str | None,
         *,
-        prompt: str,
-        generation_options: NemotronGenerationOptions,
-        word_timestamps: bool = True,
-        num_speakers: int | None = None,
-        min_speakers: int | None = None,
-        max_speakers: int | None = None,
-        vad_sensitivity: float | None = None,
-        crosstalk_sensitivity: float | None = None,
-        verbose: bool | None = None,
+        transcription: NemotronOptions,
+        diarization: DiarizationOptions,
     ) -> AudioTranscription:
-        """Transcribe the audio using the supplied prompt.
+        """Transcribe an upload with request-scoped Nemotron and Pyannote options.
 
-        The prompt, language hint, and generation options apply to every clip.
         Omitted diarization options use the mounted SDK's defaults.
         """
-        # Older mounts can handle requests that omit the new SDK keywords.
-        diarization_options = {
+        # Older mounts can handle requests that omit newer SDK keywords.
+        diarization_kwargs = {
             name: value
-            for name, value in (
-                ("vad_sensitivity", vad_sensitivity),
-                ("crosstalk_sensitivity", crosstalk_sensitivity),
-                ("verbose", verbose),
-            )
+            for name, value in asdict(diarization).items()
             if value is not None
         }
         queued_at = perf_counter()
@@ -152,28 +152,22 @@ class TranscriptionService:
                 "num_speakers=%s, min_speakers=%s, max_speakers=%s)",
                 started - queued_at,
                 self.stt.id,
-                word_timestamps,
-                num_speakers,
-                min_speakers,
-                max_speakers,
+                transcription.word_timestamps,
+                diarization.num_speakers,
+                diarization.min_speakers,
+                diarization.max_speakers,
             )
-            self.stt.language = language
             # Pyannote calls STT.apply without request options.
-            self.stt.prompt = prompt
-            self.stt.generation_options = generation_options
-            self.stt.word_timestamps = word_timestamps
+            self.stt.options = transcription
             try:
                 native_result = self.pipeline.transcribe(
                     str(audio_path),
                     self.stt,
-                    num_speakers=num_speakers,
-                    min_speakers=min_speakers,
-                    max_speakers=max_speakers,
-                    **diarization_options,
+                    **diarization_kwargs,
                 )
                 result = (
                     normalize_transcription(native_result)
-                    if word_timestamps
+                    if transcription.word_timestamps
                     else AudioTranscription(
                         segments=[],
                         word_segments=[],
@@ -186,10 +180,7 @@ class TranscriptionService:
                 )
                 raise
             finally:
-                self.stt.language = None
-                self.stt.prompt = None
-                self.stt.generation_options = None
-                self.stt.word_timestamps = True
+                self.stt.options = None
                 self.stt.unaligned_transcripts.clear()
         logger.info(
             "Finished transcription in %.2fs (segments=%d, words=%d)",

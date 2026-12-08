@@ -15,8 +15,12 @@ logger = logging.getLogger("api")
 
 
 @dataclass(frozen=True)
-class NemotronGenerationOptions:
-    """Resolved sampling settings and output token budget for each clip."""
+class NemotronOptions:
+    """Resolved transcription options shared by every clip of one upload."""
+
+    language: str | None
+    prompt: str
+    word_timestamps: bool
 
     temperature: float
     top_p: float
@@ -38,10 +42,7 @@ class NemotronSTT:
     ):
         self._model = model
         self._max_clip_seconds = max_clip_seconds
-        self.language: str | None = None
-        self.prompt: str | None = None
-        self.generation_options: NemotronGenerationOptions | None = None
-        self.word_timestamps = True
+        self.options: NemotronOptions | None = None
         self.unaligned_transcripts: list[str] = []
         self._completion_url = f"{base_url.rstrip('/')}/chat/completions"
         token = api_key.get_secret_value() if api_key else None
@@ -60,7 +61,7 @@ class NemotronSTT:
     def target_max_duration(self) -> int:
         return self._max_clip_seconds
 
-    def _transcribe_clip(self, bounds, *, waveform, prompt, generation_options):
+    def _transcribe_clip(self, bounds, *, waveform, prompt, options: NemotronOptions):
         start, end = bounds
         offset, end_time = start / self.sample_rate, end / self.sample_rate
         encode_started = perf_counter()
@@ -83,16 +84,16 @@ class NemotronSTT:
                     ],
                 }
             ],
-            "temperature": generation_options.temperature,
-            "top_p": generation_options.top_p,
-            "seed": generation_options.seed,
-            "max_tokens": generation_options.max_tokens,
+            "temperature": options.temperature,
+            "top_p": options.top_p,
+            "seed": options.seed,
+            "max_tokens": options.max_tokens,
             # Preserve the token stream expected by the CTC middleware.
             "chat_template_kwargs": {"enable_thinking": False},
             "skip_special_tokens": False,
             "spaces_between_special_tokens": False,
         }
-        if self.word_timestamps:
+        if options.word_timestamps:
             body["mm_processor_kwargs"] = {"capture_ctc_timestamps": True}
         try:
             request_started = perf_counter()
@@ -113,7 +114,7 @@ class NemotronSTT:
             finish_reason = choice["finish_reason"]
             if finish_reason != "stop":
                 raise ValueError(f"unexpected finish reason: {finish_reason}")
-            if not self.word_timestamps:
+            if not options.word_timestamps:
                 return (choice["message"]["content"] or "").strip(), []
             alignment = result.get("ctc_timestamps")
             if alignment is None:
@@ -156,14 +157,14 @@ class NemotronSTT:
         """
         started = perf_counter()
         try:
-            prompt = self.prompt
-            generation_options = self.generation_options
-            if prompt is None or generation_options is None:
+            options = self.options
+            if options is None:
                 raise RuntimeError(
-                    "Bind a prompt and generation options before applying NemotronSTT"
+                    "Bind transcription options before applying NemotronSTT"
                 )
-            if self.language:
-                prompt += f" The expected primary language code is {self.language}."
+            prompt = options.prompt
+            if options.language:
+                prompt += f" The expected primary language code is {options.language}."
             # pyannote supplies a mono tensor resampled to sample_rate.
             waveform = file["waveform"].squeeze(0).cpu().numpy()
             num_samples = len(waveform)
@@ -177,7 +178,7 @@ class NemotronSTT:
                 duration,
                 len(clip_starts),
                 self.target_max_duration,
-                self.word_timestamps,
+                options.word_timestamps,
             )
             words = []
             for start in clip_starts:
@@ -186,7 +187,7 @@ class NemotronSTT:
                     clip,
                     waveform=waveform,
                     prompt=prompt,
-                    generation_options=generation_options,
+                    options=options,
                 )
                 words.extend(clip_words)
                 if text:

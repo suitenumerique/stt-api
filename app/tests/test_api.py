@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
-from app.services.nemotron_stt import NemotronGenerationOptions
+from app.services.nemotron_stt import NemotronOptions
+from app.services.transcription import DiarizationOptions
 from app.utils.config import DEFAULT_TRANSCRIBE_MODEL, Settings
 
 
@@ -21,10 +22,9 @@ def test_transcription_contract(client, service_factory):
     response = transcribe(client)
     assert response.status_code == 200
     service = service_factory.return_value
-    assert service.transcribe.call_args.kwargs["prompt"] == DEFAULT_TRANSCRIPTION_PROMPT
-    assert service.transcribe.call_args.kwargs[
-        "generation_options"
-    ] == NemotronGenerationOptions(0, 1, 0, 2048)
+    assert service.transcribe.call_args.kwargs["transcription"] == NemotronOptions(
+        None, DEFAULT_TRANSCRIPTION_PROMPT, True, 0, 1, 0, 2048
+    )
     body = response.json()
     segment = body["segments"][0]
     assert segment["text"] == "Mock transcription."
@@ -41,7 +41,10 @@ def test_transcription_contract(client, service_factory):
     }
     assert transcribe(client, transcription_language="fr").json() == body
     assert transcribe(client, transcription_prompt="").json() == body
-    assert service.transcribe.call_args.kwargs["prompt"] == DEFAULT_TRANSCRIPTION_PROMPT
+    assert (
+        service.transcribe.call_args.kwargs["transcription"].prompt
+        == DEFAULT_TRANSCRIPTION_PROMPT
+    )
 
 
 def test_openapi_declares_prompt_default(client):
@@ -77,30 +80,20 @@ def test_inference_boundary_receives_request(client, service_factory):
     result = service.transcribe.return_value
     paths = []
 
-    def transcribe_file(
-        path,
-        language,
-        *,
-        prompt,
-        word_timestamps,
-        generation_options,
-        **diarization_options,
-    ):
+    def transcribe_file(path, *, transcription, diarization):
         assert isinstance(path, Path)
         assert path.read_bytes() == b"mock audio"
         assert not path.suffix
-        assert language == "fr"
-        assert prompt == "Transcrivez mot à mot."
-        assert word_timestamps
-        assert generation_options == NemotronGenerationOptions(0.5, 0.8, 42, 1024)
-        assert diarization_options == {
-            "num_speakers": None,
-            "min_speakers": 2,
-            "max_speakers": 3,
-            "vad_sensitivity": -1.5,
-            "crosstalk_sensitivity": 2.0,
-            "verbose": True,
-        }
+        assert transcription == NemotronOptions(
+            "fr", "Transcrivez mot à mot.", True, 0.5, 0.8, 42, 1024
+        )
+        assert diarization == DiarizationOptions(
+            min_speakers=2,
+            max_speakers=3,
+            vad_sensitivity=-1.5,
+            crosstalk_sensitivity=2.0,
+            verbose=True,
+        )
         paths.append(path)
         return result
 
@@ -130,7 +123,7 @@ def test_inference_boundary_receives_request(client, service_factory):
 def test_inference_failure_removes_upload(client, service_factory):
     paths = []
 
-    def fail(path, language, **options):
+    def fail(path, **options):
         assert path.read_bytes() == b"mock audio"
         paths.append(path)
         raise RuntimeError("inference failed")
@@ -152,7 +145,7 @@ def test_word_timestamps_can_be_disabled(client, service_factory):
     response = transcribe(client, transcription_word_timestamps="false")
     assert response.status_code == 200
     assert response.json() == service.transcribe.return_value
-    assert service.transcribe.call_args.kwargs["word_timestamps"] is False
+    assert service.transcribe.call_args.kwargs["transcription"].word_timestamps is False
     assert (
         transcribe(client, transcription_word_timestamps="invalid").status_code == 422
     )
