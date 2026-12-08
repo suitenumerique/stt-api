@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.main import create_app
+from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
 from app.services.nemotron_stt import NemotronSTT
 from app.services.transcription import TranscriptionService, normalize_transcription
 from app.tests.fake_pyannote import STT, install_fake_pyannote
@@ -149,6 +150,7 @@ def test_service_uses_existing_file_and_resets_request_state(
         assert audio_path.read_bytes() == b"audio"
         assert adapter is service.stt
         assert adapter.language == "fr"
+        assert adapter.prompt == "Transcrivez mot à mot."
         assert not adapter.word_timestamps
         adapter.unaligned_transcripts.extend(["Hello.", "World."])
         if fail:
@@ -156,22 +158,26 @@ def test_service_uses_existing_file_and_resets_request_state(
         return native_result
 
     backend.return_value.transcribe.side_effect = transcribe
+    options = {"prompt": "Transcrivez mot à mot.", "word_timestamps": False}
     if fail:
         with pytest.raises(RuntimeError, match="inference failed"):
-            service.transcribe(audio_path, "fr", word_timestamps=False)
+            service.transcribe(audio_path, "fr", **options)
     else:
-        result = service.transcribe(audio_path, "fr", word_timestamps=False)
+        result = service.transcribe(audio_path, "fr", **options)
         assert result.model_dump() == {
             "segments": [],
             "word_segments": [],
             "text": "Hello. World.",
         }
     assert service.stt.language is None
+    assert service.stt.prompt is None
     assert service.stt.word_timestamps
     assert service.stt.unaligned_transcripts == []
     assert audio_path.read_bytes() == b"audio"
     backend.return_value.transcribe.side_effect = None
-    assert service.transcribe(audio_path, None).segments
+    assert service.transcribe(
+        audio_path, None, prompt=DEFAULT_TRANSCRIPTION_PROMPT
+    ).segments
 
 
 def test_model_lifecycle(service_factory):

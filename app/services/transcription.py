@@ -102,11 +102,16 @@ class TranscriptionService:
         audio_path: Path,
         language: str | None,
         *,
+        prompt: str,
         word_timestamps: bool = True,
         num_speakers: int | None = None,
         min_speakers: int | None = None,
         max_speakers: int | None = None,
     ) -> AudioTranscription:
+        """Transcribe the audio using the supplied prompt.
+
+        The prompt applies to every clip, and the language hint still applies.
+        """
         queued_at = perf_counter()
         # Serialize access to the shared pipeline and per-request STT state.
         with self._lock:
@@ -122,6 +127,8 @@ class TranscriptionService:
                 max_speakers,
             )
             self.stt.language = language
+            # Pyannote calls STT.apply without request options.
+            self.stt.prompt = prompt
             self.stt.word_timestamps = word_timestamps
             try:
                 native_result = self.pipeline.transcribe(
@@ -147,6 +154,7 @@ class TranscriptionService:
                 raise
             finally:
                 self.stt.language = None
+                self.stt.prompt = None
                 self.stt.word_timestamps = True
                 self.stt.unaligned_transcripts.clear()
         logger.info(

@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
 from app.utils.config import DEFAULT_TRANSCRIBE_MODEL, Settings
 
 
@@ -15,9 +16,11 @@ def transcribe(client, **fields):
     )
 
 
-def test_transcription_contract(client):
+def test_transcription_contract(client, service_factory):
     response = transcribe(client)
     assert response.status_code == 200
+    service = service_factory.return_value
+    assert service.transcribe.call_args.kwargs["prompt"] == DEFAULT_TRANSCRIPTION_PROMPT
     body = response.json()
     segment = body["segments"][0]
     assert segment["text"] == "Mock transcription."
@@ -33,6 +36,18 @@ def test_transcription_contract(client):
         "speaker": "SPEAKER_00",
     }
     assert transcribe(client, language="fr").json() == body
+    assert transcribe(client, prompt="").json() == body
+    assert service.transcribe.call_args.kwargs["prompt"] == DEFAULT_TRANSCRIPTION_PROMPT
+
+
+def test_openapi_declares_prompt_default(client):
+    schema = client.get("/openapi.json").json()
+    endpoint = schema["paths"]["/v1/audio/transcriptions"]["post"]
+    body = endpoint["requestBody"]["content"]["multipart/form-data"]["schema"]
+    fields = schema["components"]["schemas"][body["$ref"].rsplit("/", 1)[-1]]
+    assert "prompt" not in fields["required"]
+    assert fields["properties"]["prompt"]["type"] == "string"
+    assert fields["properties"]["prompt"]["default"] == DEFAULT_TRANSCRIPTION_PROMPT
 
 
 def test_inference_boundary_receives_request(client, service_factory):
@@ -40,11 +55,12 @@ def test_inference_boundary_receives_request(client, service_factory):
     result = service.transcribe.return_value
     paths = []
 
-    def transcribe_file(path, language, *, word_timestamps, **speaker_counts):
+    def transcribe_file(path, language, *, prompt, word_timestamps, **speaker_counts):
         assert isinstance(path, Path)
         assert path.read_bytes() == b"mock audio"
         assert not path.suffix
         assert language == "fr"
+        assert prompt == "Transcrivez mot à mot."
         assert word_timestamps
         assert speaker_counts == {
             "num_speakers": None,
@@ -55,7 +71,12 @@ def test_inference_boundary_receives_request(client, service_factory):
         return result
 
     service.transcribe.side_effect = transcribe_file
-    response = transcribe(client, model=DEFAULT_TRANSCRIBE_MODEL, language="fr")
+    response = transcribe(
+        client,
+        model=DEFAULT_TRANSCRIBE_MODEL,
+        language="fr",
+        prompt="Transcrivez mot à mot.",
+    )
     assert response.status_code == 200
     service.transcribe.assert_called_once()
     assert len(paths) == 1

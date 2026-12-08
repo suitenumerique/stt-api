@@ -13,14 +13,6 @@ from pydantic import SecretStr
 
 logger = logging.getLogger("api")
 
-TRANSCRIPTION_PROMPT = (
-    "Transcribe the audio word for word in the original languages. Preserve fillers, "
-    "hesitations, repetitions, false starts, and language switches. Preserve the exact "
-    "names, numbers, and units you hear. Use punctuation and capitalization. "
-    "Return only the transcript, without translation, paraphrase, or invented words. "
-    "Expect one speaker. Listen carefully for French administrative terms and acronyms."
-)
-
 
 class NemotronSTT:
     sample_rate = 16000
@@ -36,6 +28,7 @@ class NemotronSTT:
         self._model = model
         self._max_clip_seconds = max_clip_seconds
         self.language: str | None = None
+        self.prompt: str | None = None
         self.word_timestamps = True
         self.unaligned_transcripts: list[str] = []
         self._completion_url = f"{base_url.rstrip('/')}/chat/completions"
@@ -168,14 +161,19 @@ class NemotronSTT:
             ) from error
 
     def apply(self, file, cut_points=None):
+        """Transcribe the clips using the prompt bound by the calling service."""
         started = perf_counter()
         try:
+            prompt = self.prompt
+            if prompt is None:
+                raise RuntimeError(
+                    "Bind a transcription prompt before applying NemotronSTT"
+                )
+            if self.language:
+                prompt += f" The expected primary language code is {self.language}."
             # pyannote supplies a mono tensor resampled to sample_rate.
             waveform = file["waveform"].squeeze(0).cpu().numpy()
             clips = self._clip_samples(len(waveform), cut_points)
-            prompt = TRANSCRIPTION_PROMPT
-            if self.language:
-                prompt += f" The expected primary language code is {self.language}."
             duration = len(waveform) / self.sample_rate
             logger.info(
                 "Prepared Nemotron audio in %.3fs (audio=%.3fs, clips=%d, "

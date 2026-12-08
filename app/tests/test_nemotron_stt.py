@@ -8,6 +8,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
 from app.services.nemotron_stt import NemotronSTT
 
 
@@ -50,9 +51,15 @@ def test_rejects_invalid_cut_points(adapter, cut_points):
 
 
 @pytest.mark.parametrize("word_timestamps", [True, False])
-def test_apply_sends_wav_requests_in_clip_order(adapter, monkeypatch, word_timestamps):
+@pytest.mark.parametrize(
+    "request_prompt", [DEFAULT_TRANSCRIPTION_PROMPT, "Transcrivez mot à mot."]
+)
+def test_apply_sends_wav_requests_in_clip_order(
+    adapter, monkeypatch, word_timestamps, request_prompt
+):
     client_options = adapter._client.headers
     adapter.language = "fr"
+    adapter.prompt = request_prompt
     adapter.word_timestamps = word_timestamps
     monkeypatch.setattr(adapter, "_max_clip_seconds", 1)
     clip_starts = []
@@ -83,7 +90,10 @@ def test_apply_sends_wav_requests_in_clip_order(adapter, monkeypatch, word_times
         assert body["chat_template_kwargs"] == {"enable_thinking": False}
         assert not body["skip_special_tokens"]
         prompt, audio = body["messages"][0]["content"]
-        assert "primary language code is fr" in prompt["text"]
+        assert (
+            prompt["text"]
+            == f"{request_prompt} The expected primary language code is fr."
+        )
         prefix, payload = audio["audio_url"]["url"].split(",", 1)
         assert prefix == "data:audio/wav;base64"
         with wave.open(BytesIO(b64decode(payload)), "rb") as wav:

@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from app.schemas.audio import AudioTranscription
+from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT, AudioTranscription
 from app.services.transcription import TranscriptionService, get_transcription_service
 from app.utils.config import Settings, get_settings
 from app.utils.security import check_api_key
@@ -22,6 +22,9 @@ def audio_transcriptions(
     service: Annotated[TranscriptionService, Depends(get_transcription_service)],
     model: Annotated[str | None, Form()] = None,
     language: Annotated[str | None, Form()] = None,
+    prompt: Annotated[
+        str, Form(description="Transcription prompt used for every audio clip.")
+    ] = DEFAULT_TRANSCRIPTION_PROMPT,
     word_timestamps: Annotated[
         bool, Form(description="Include CTC word timestamps and speaker labels.")
     ] = True,
@@ -74,6 +77,7 @@ def audio_transcriptions(
         return service.transcribe(
             Path(audio.name),
             language,
+            prompt=prompt,
             word_timestamps=word_timestamps,
             num_speakers=num_speakers,
             min_speakers=min_speakers,

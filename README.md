@@ -33,7 +33,7 @@ Protected routes use `Authorization: Bearer <API_KEY>`.
 
 | Method | Path | Behavior |
 | ------ | ---- | -------- |
-| POST | `/v1/audio/transcriptions` | Multipart `file`, optional `model`, `language`, `word_timestamps`, `num_speakers`, `min_speakers`, and `max_speakers` |
+| POST | `/v1/audio/transcriptions` | Multipart `file`, optional `model`, `language`, `prompt`, `word_timestamps`, `num_speakers`, `min_speakers`, and `max_speakers` |
 | GET | `/v1/models` | List the configured transcription model |
 | GET | `/v1/models/{model}` | Retrieve the configured model |
 | GET | `/health` | Public health check, empty 200 response |
@@ -50,6 +50,12 @@ Omit `language` for automatic detection. If you send `model`, use the ID
 returned by `/v1/models`. Missing files return 422. Empty uploads and
 unsupported language hints return 400. Unknown models return 404. Missing or
 invalid credentials return 403.
+
+Send an optional `prompt` to replace the default transcription instructions
+for every audio clip, for example
+`-F 'prompt=Transcrivez mot à mot. Le nom du projet est La Suite numérique.'`.
+Use the language of the audio. If you also pass `language`, the API appends
+that language hint to the prompt. An omitted or empty prompt uses the default.
 
 Set `num_speakers` for an exact speaker count, for example
 `-F 'num_speakers=2'`. To constrain a range, set `min_speakers`,
