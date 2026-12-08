@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT, AudioTranscription
+from app.services.nemotron_stt import NemotronGenerationOptions
 from app.services.transcription import TranscriptionService, get_transcription_service
 from app.utils.config import Settings, get_settings
 from app.utils.security import check_api_key
@@ -45,6 +46,18 @@ def audio_transcriptions(
             description="Enable Nemotron CTC word alignment and include speaker labels.",
         ),
     ] = True,
+    transcription_temperature: Annotated[
+        float, Form(ge=0, le=2, description="Nemotron sampling temperature.")
+    ] = 0,
+    transcription_top_p: Annotated[
+        float, Form(gt=0, le=1, description="Nemotron nucleus sampling threshold.")
+    ] = 1,
+    transcription_seed: Annotated[
+        int, Form(ge=-(2**63), le=2**63 - 1, description="Nemotron sampling seed.")
+    ] = 0,
+    transcription_max_tokens: Annotated[
+        int, Form(ge=1, description="Maximum Nemotron output tokens per clip.")
+    ] = 2048,
     # Diarization options for Pyannote.
     diarization_num_speakers: Annotated[
         int | None,
@@ -72,10 +85,9 @@ def audio_transcriptions(
 
     Send the audio and options as multipart/form-data request body fields.
 
-    **Transcription (Nemotron)** uses `transcription_model`,
-    `transcription_language`, `transcription_prompt`, and
-    `transcription_word_timestamps`. Word alignment enables speaker labels
-    in the response.
+    **Transcription (Nemotron)** uses the `transcription_*` fields. Sampling
+    settings and the output token limit apply to every clip. Word alignment
+    enables speaker labels in the response.
 
     **Diarization (Pyannote)** uses `diarization_num_speakers`,
     `diarization_min_speakers`, and `diarization_max_speakers`.
@@ -129,6 +141,12 @@ def audio_transcriptions(
             Path(audio.name),
             transcription_language,
             prompt=transcription_prompt,
+            generation_options=NemotronGenerationOptions(
+                temperature=transcription_temperature,
+                top_p=transcription_top_p,
+                seed=transcription_seed,
+                max_tokens=transcription_max_tokens,
+            ),
             word_timestamps=transcription_word_timestamps,
             num_speakers=diarization_num_speakers,
             min_speakers=diarization_min_speakers,

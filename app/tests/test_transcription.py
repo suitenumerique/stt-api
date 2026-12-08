@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from app.main import create_app
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
-from app.services.nemotron_stt import NemotronSTT
+from app.services.nemotron_stt import NemotronGenerationOptions, NemotronSTT
 from app.services.transcription import TranscriptionService, normalize_transcription
 from app.tests.fake_pyannote import STT, install_fake_pyannote
 from app.utils.config import Settings
@@ -148,12 +148,15 @@ def test_service_uses_existing_file_and_resets_request_state(
     audio_path = tmp_path / "audio"
     audio_path.write_bytes(b"audio")
 
+    generation_options = NemotronGenerationOptions(0.5, 0.8, 42, 1024)
+
     def transcribe(path, adapter, **speaker_counts):
         assert path == str(audio_path)
         assert audio_path.read_bytes() == b"audio"
         assert adapter is service.stt
         assert adapter.language == "fr"
         assert adapter.prompt == "Transcrivez mot à mot."
+        assert adapter.generation_options == generation_options
         assert not adapter.word_timestamps
         adapter.unaligned_transcripts.extend(["Hello.", "World."])
         if fail:
@@ -161,7 +164,11 @@ def test_service_uses_existing_file_and_resets_request_state(
         return native_result
 
     backend.return_value.transcribe.side_effect = transcribe
-    options = {"prompt": "Transcrivez mot à mot.", "word_timestamps": False}
+    options = {
+        "prompt": "Transcrivez mot à mot.",
+        "word_timestamps": False,
+        "generation_options": generation_options,
+    }
     if fail:
         with pytest.raises(RuntimeError, match="inference failed"):
             service.transcribe(audio_path, "fr", **options)
@@ -174,12 +181,16 @@ def test_service_uses_existing_file_and_resets_request_state(
         }
     assert service.stt.language is None
     assert service.stt.prompt is None
+    assert service.stt.generation_options is None
     assert service.stt.word_timestamps
     assert service.stt.unaligned_transcripts == []
     assert audio_path.read_bytes() == b"audio"
     backend.return_value.transcribe.side_effect = None
     assert service.transcribe(
-        audio_path, None, prompt=DEFAULT_TRANSCRIPTION_PROMPT
+        audio_path,
+        None,
+        prompt=DEFAULT_TRANSCRIPTION_PROMPT,
+        generation_options=generation_options,
     ).segments
 
 

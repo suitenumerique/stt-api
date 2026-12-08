@@ -6,7 +6,7 @@ from time import perf_counter
 from fastapi import Request
 
 from app.schemas.audio import AudioTranscription, Segment, Word
-from app.services.nemotron_stt import NemotronSTT
+from app.services.nemotron_stt import NemotronGenerationOptions, NemotronSTT
 from app.utils.config import Settings
 
 logger = logging.getLogger("api")
@@ -118,6 +118,7 @@ class TranscriptionService:
         language: str | None,
         *,
         prompt: str,
+        generation_options: NemotronGenerationOptions,
         word_timestamps: bool = True,
         num_speakers: int | None = None,
         min_speakers: int | None = None,
@@ -125,7 +126,7 @@ class TranscriptionService:
     ) -> AudioTranscription:
         """Transcribe the audio using the supplied prompt.
 
-        The prompt applies to every clip, and the language hint still applies.
+        The prompt, language hint, and generation options apply to every clip.
         """
         queued_at = perf_counter()
         # Serialize access to the shared pipeline and per-request STT state.
@@ -144,6 +145,7 @@ class TranscriptionService:
             self.stt.language = language
             # Pyannote calls STT.apply without request options.
             self.stt.prompt = prompt
+            self.stt.generation_options = generation_options
             self.stt.word_timestamps = word_timestamps
             try:
                 native_result = self.pipeline.transcribe(
@@ -170,6 +172,7 @@ class TranscriptionService:
             finally:
                 self.stt.language = None
                 self.stt.prompt = None
+                self.stt.generation_options = None
                 self.stt.word_timestamps = True
                 self.stt.unaligned_transcripts.clear()
         logger.info(

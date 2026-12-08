@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
+from app.services.nemotron_stt import NemotronGenerationOptions
 from app.utils.config import DEFAULT_TRANSCRIBE_MODEL, Settings
 
 
@@ -21,6 +22,9 @@ def test_transcription_contract(client, service_factory):
     assert response.status_code == 200
     service = service_factory.return_value
     assert service.transcribe.call_args.kwargs["prompt"] == DEFAULT_TRANSCRIPTION_PROMPT
+    assert service.transcribe.call_args.kwargs[
+        "generation_options"
+    ] == NemotronGenerationOptions(0, 1, 0, 2048)
     body = response.json()
     segment = body["segments"][0]
     assert segment["text"] == "Mock transcription."
@@ -52,6 +56,10 @@ def test_openapi_declares_prompt_default(client):
         "transcription_language",
         "transcription_prompt",
         "transcription_word_timestamps",
+        "transcription_temperature",
+        "transcription_top_p",
+        "transcription_seed",
+        "transcription_max_tokens",
         "diarization_num_speakers",
         "diarization_min_speakers",
         "diarization_max_speakers",
@@ -66,13 +74,16 @@ def test_inference_boundary_receives_request(client, service_factory):
     result = service.transcribe.return_value
     paths = []
 
-    def transcribe_file(path, language, *, prompt, word_timestamps, **speaker_counts):
+    def transcribe_file(
+        path, language, *, prompt, word_timestamps, generation_options, **speaker_counts
+    ):
         assert isinstance(path, Path)
         assert path.read_bytes() == b"mock audio"
         assert not path.suffix
         assert language == "fr"
         assert prompt == "Transcrivez mot à mot."
         assert word_timestamps
+        assert generation_options == NemotronGenerationOptions(0.5, 0.8, 42, 1024)
         assert speaker_counts == {
             "num_speakers": None,
             "min_speakers": 2,
@@ -88,6 +99,10 @@ def test_inference_boundary_receives_request(client, service_factory):
         transcription_language="fr",
         transcription_prompt="Transcrivez mot à mot.",
         transcription_word_timestamps="true",
+        transcription_temperature="0.5",
+        transcription_top_p="0.8",
+        transcription_seed="42",
+        transcription_max_tokens="1024",
         diarization_min_speakers="2",
         diarization_max_speakers="3",
     )
@@ -133,6 +148,10 @@ def test_word_timestamps_can_be_disabled(client, service_factory):
     [
         ({"transcription_model": "missing"}, 404),
         ({"transcription_language": "xx"}, 400),
+        ({"transcription_temperature": "2.1"}, 422),
+        ({"transcription_top_p": "0"}, 422),
+        ({"transcription_seed": "1.5"}, 422),
+        ({"transcription_max_tokens": "0"}, 422),
     ],
 )
 def test_invalid_transcription_options(client, fields, status):

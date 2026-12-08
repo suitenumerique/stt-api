@@ -9,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.schemas.audio import DEFAULT_TRANSCRIPTION_PROMPT
-from app.services.nemotron_stt import NemotronSTT
+from app.services.nemotron_stt import NemotronGenerationOptions, NemotronSTT
 
 
 @pytest.fixture
@@ -36,6 +36,7 @@ def test_apply_sends_wav_requests_in_clip_order(
     client_options = adapter._client.headers
     adapter.language = "fr"
     adapter.prompt = request_prompt
+    adapter.generation_options = NemotronGenerationOptions(0.5, 0.8, 42, 1024)
     adapter.word_timestamps = word_timestamps
     monkeypatch.setattr(adapter, "_max_clip_seconds", 1)
     clip_starts = []
@@ -59,6 +60,10 @@ def test_apply_sends_wav_requests_in_clip_order(
         assert request.headers["Authorization"] == "Bearer nemotron-key"
         body = json.loads(request.content)
         assert body["model"] == "custom/nemotron"
+        assert body["temperature"] == 0.5
+        assert body["top_p"] == 0.8
+        assert body["seed"] == 42
+        assert body["max_tokens"] == 1024
         if word_timestamps:
             assert body["mm_processor_kwargs"] == {"capture_ctc_timestamps": True}
         else:
@@ -132,4 +137,9 @@ def test_rejects_incomplete_transcriptions(
     cast = pcm.__mul__.return_value.round.return_value.clip.return_value.astype
     cast.return_value.tobytes.return_value = b"\0\0"
     with pytest.raises(RuntimeError, match=message):
-        adapter._transcribe_clip((0, 1), waveform=samples, prompt="Transcribe")
+        adapter._transcribe_clip(
+            (0, 1),
+            waveform=samples,
+            prompt="Transcribe",
+            generation_options=NemotronGenerationOptions(0, 1, 0, 2048),
+        )

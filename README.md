@@ -44,7 +44,7 @@ Send `file` and any options as fields in the `multipart/form-data` request body.
 | Purpose | Body fields |
 | ------- | ----------- |
 | Audio upload (required) | `file` |
-| Transcription (Nemotron) | `transcription_model`, `transcription_language`, `transcription_prompt`, `transcription_word_timestamps` |
+| Transcription (Nemotron) | `transcription_model`, `transcription_language`, `transcription_prompt`, `transcription_word_timestamps`, plus the generation settings below |
 | Diarization (Pyannote) | `diarization_num_speakers`, `diarization_min_speakers`, `diarization_max_speakers` |
 
 Existing callers should update their form field names to the prefixed names
@@ -77,6 +77,16 @@ for every audio clip, for example
 `-F 'transcription_prompt=Transcrivez mot à mot. Le nom du projet est La Suite numérique.'`.
 Use the language of the audio. If you also pass `transcription_language`, the API appends
 that language hint to the prompt. An omitted or empty prompt uses the default.
+
+Optional Nemotron generation settings apply to each audio clip. Omit them to
+use the defaults.
+
+| Body field | Default | Accepted values |
+| ---------- | ------- | --------------- |
+| `transcription_temperature` | `0` | 0 to 2 |
+| `transcription_top_p` | `1` | Greater than 0 and at most 1 |
+| `transcription_seed` | `0` | Signed 64-bit integer |
+| `transcription_max_tokens` | `2048` | Positive integer, measured in output tokens per clip |
 
 With `transcription_word_timestamps=true` (the default), the response contains `segments` with `start`, `end`, `text`, `words`, and
 `speaker`. The flat `word_segments` list contains `word`, `start`, `end`,

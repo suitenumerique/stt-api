@@ -3,6 +3,7 @@
 import logging
 import wave
 from base64 import b64encode
+from dataclasses import dataclass
 from io import BytesIO
 from math import isfinite
 from time import perf_counter
@@ -11,6 +12,16 @@ import httpx
 from pydantic import SecretStr
 
 logger = logging.getLogger("api")
+
+
+@dataclass(frozen=True)
+class NemotronGenerationOptions:
+    """Resolved sampling settings and output token budget for each clip."""
+
+    temperature: float
+    top_p: float
+    seed: int
+    max_tokens: int
 
 
 class NemotronSTT:
@@ -28,6 +39,7 @@ class NemotronSTT:
         self._max_clip_seconds = max_clip_seconds
         self.language: str | None = None
         self.prompt: str | None = None
+        self.generation_options: NemotronGenerationOptions | None = None
         self.word_timestamps = True
         self.unaligned_transcripts: list[str] = []
         self._completion_url = f"{base_url.rstrip('/')}/chat/completions"
@@ -47,7 +59,7 @@ class NemotronSTT:
     def target_max_duration(self) -> int:
         return self._max_clip_seconds
 
-    def _transcribe_clip(self, bounds, *, waveform, prompt):
+    def _transcribe_clip(self, bounds, *, waveform, prompt, generation_options):
         start, end = bounds
         offset, end_time = start / self.sample_rate, end / self.sample_rate
         encode_started = perf_counter()
@@ -70,10 +82,11 @@ class NemotronSTT:
                     ],
                 }
             ],
-            "temperature": 0,
-            "top_p": 1,
-            "seed": 0,
-            "max_tokens": 2048,
+            "temperature": generation_options.temperature,
+            "top_p": generation_options.top_p,
+            "seed": generation_options.seed,
+            "max_tokens": generation_options.max_tokens,
+            # Preserve the token stream expected by the CTC middleware.
             "chat_template_kwargs": {"enable_thinking": False},
             "skip_special_tokens": False,
             "spaces_between_special_tokens": False,
@@ -135,7 +148,7 @@ class NemotronSTT:
             ) from error
 
     def apply(self, file, cut_points=None):
-        """Transcribe fixed-duration clips using the prompt bound by the service.
+        """Transcribe fixed-duration clips with options bound by the service.
 
         Accept cut_points for Pyannote's STT interface. Clip length is governed
         solely by target_max_duration, and the final clip may be shorter.
@@ -143,9 +156,10 @@ class NemotronSTT:
         started = perf_counter()
         try:
             prompt = self.prompt
-            if prompt is None:
+            generation_options = self.generation_options
+            if prompt is None or generation_options is None:
                 raise RuntimeError(
-                    "Bind a transcription prompt before applying NemotronSTT"
+                    "Bind a prompt and generation options before applying NemotronSTT"
                 )
             if self.language:
                 prompt += f" The expected primary language code is {self.language}."
@@ -168,7 +182,10 @@ class NemotronSTT:
             for start in clip_starts:
                 clip = (start, min(start + max_samples, num_samples))
                 text, clip_words = self._transcribe_clip(
-                    clip, waveform=waveform, prompt=prompt
+                    clip,
+                    waveform=waveform,
+                    prompt=prompt,
+                    generation_options=generation_options,
                 )
                 words.extend(clip_words)
                 if text:
