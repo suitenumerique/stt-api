@@ -148,6 +148,13 @@ CI runs Ruff, CPU-only pytest, and container scanning. Pushes to `main`, tags
 matching `v*`, and manual runs publish `lasuite/stt-api` using `DOCKER_HUB_USER`
 and `DOCKER_HUB_PASSWORD`.
 
+## Releases
+
+With `uv` installed, run `./bin/prepare-release.sh 0.1.1`, replacing `0.1.1`
+with the intended version. The script updates `pyproject.toml` and `uv.lock`.
+Review and commit both files. After the release commit lands on `main`, push a
+matching tag such as `v0.1.1` to trigger the Docker image workflow.
+
 ## Contributing
 
 Follow the [La Suite contribution guidelines](https://suitenumerique.gitbook.io/handbook).
