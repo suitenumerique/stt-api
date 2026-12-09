@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -250,12 +251,15 @@ def test_configured_model(service_factory):
 
 
 def test_monitoring_and_docs_are_public(client):
+    project_file = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    with project_file.open("rb") as pyproject:
+        version = tomllib.load(pyproject)["project"]["version"]
     client.headers.pop("Authorization")
     assert client.get("/health").status_code == 200
     assert client.get("/health").content == b""
     assert client.get("/info").json() == {
         "app_name": "stt-api",
-        "app_version": "0.1.0",
+        "app_version": version,
     }
     assert client.get("/docs").status_code == 200
     assert client.get("/openapi.json").status_code == 200

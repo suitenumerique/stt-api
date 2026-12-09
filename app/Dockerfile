@@ -80,7 +80,7 @@ RUN if id ubuntu >/dev/null 2>&1; then userdel ubuntu; fi && \
     useradd --uid "${DOCKER_USER}" --gid stt --create-home stt
 
 COPY --exclude=tests --exclude=tests_with_gpu ./app ./app
-COPY logging-config.yaml ./
+COPY pyproject.toml logging-config.yaml ./
 
 USER stt
 EXPOSE 8000
