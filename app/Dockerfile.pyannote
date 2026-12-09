@@ -1,0 +1,7 @@
+# syntax=docker/dockerfile:1
+ARG STT_API_IMAGE=stt-api:local
+FROM ${STT_API_IMAGE}
+
+# The named context contains the installed air-gapped SDK and its dependencies.
+COPY --from=pyannote_packages / /opt/pyannote/
+ENV PYTHONPATH=/opt/pyannote

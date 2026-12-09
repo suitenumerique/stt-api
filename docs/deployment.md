@@ -1,50 +1,24 @@
 # Deploy with air-gapped pyannote and external vLLM
 
-## Provision the pyannote mount
+## Prepare the pyannote packages
 
-Use the air-gapped pyannoteAI Local distribution and the companion
-`pyannoteai-stt` package supplied by pyannoteAI. The API imports
-`pyannoteai.local.Pipeline` and `pyannoteai.stt.STT`. It initializes the
-pipeline with `batch_size` and `mode`, without a Run jobs key. Follow the
-vendor's instructions for the model assets and any local license files that
-come with your wheel.
+Follow pyannoteAI's instructions to obtain the air-gapped Local SDK and
+`pyannoteai-stt`. The tested versions are Local 4.2.0 and STT 0.2.1.
+Install both with their dependencies, including Local's `io` extra, into a
+fresh directory readable by the API container (UID 1000 by default). Use
+Linux x86_64 wheels compatible with Python 3.13.
 
-Prepare the packages outside this repository on Linux x86_64 with Python 3.13
-and a CUDA stack compatible with the production image (CUDA 13, cuDNN 9,
-and FFmpeg). Use a fresh target directory for each SDK version.
-
-### Install from an authorized Python package index
-
-Use the private index supplied by pyannoteAI or your internal mirror. Configure
-the index credentials on the provisioning host. Set `PYANNOTE_INDEX_URL` to
-the index URL and `PYANNOTE_AIRGAP_SPEC` and `PYANNOTE_STT_SPEC` to the
-vendor's pinned package requirements, including the audio I/O extra if the
-vendor specifies one. The public PyPI `pyannoteai-local` entry is a
-placeholder. [PyPI package notice](https://pypi.org/project/pyannoteai-local/)
+For example, with the vendor and dependency wheels in `/srv/stt/wheelhouse`:
 
 ```bash
 uv pip install --python 3.13 --target /srv/stt/pyannote-packages \
-  --only-binary :all: --index "$PYANNOTE_INDEX_URL" \
-  "$PYANNOTE_AIRGAP_SPEC" "$PYANNOTE_STT_SPEC"
-```
-
-### Install from copied wheels
-
-Copy the two vendor wheels and their dependency wheels to a wheelhouse such as
-`/srv/stt/wheelhouse`. Set `PYANNOTE_AIRGAP_WHEEL` and `PYANNOTE_STT_WHEEL`
-to the absolute paths of the vendor wheels inside it. If the vendor names an
-audio I/O extra, append it to the relevant wheel argument, for example
-`"${PYANNOTE_AIRGAP_WHEEL}[io]"`.
-
-```bash
-uv pip install --python 3.13 --target /srv/stt/pyannote-packages \
-  --offline --no-index --find-links /srv/stt/wheelhouse --only-binary :all: \
-  "$PYANNOTE_AIRGAP_WHEEL" "$PYANNOTE_STT_WHEEL"
+  --offline --no-index --find-links /srv/stt/wheelhouse --only-binary=:all: \
+  'pyannoteai-local[io]==4.2.0' 'pyannoteai-stt==0.2.1'
 ```
 
 ## Run the Nemotron FP8 PoC on vLLM
 
-On the separate vLLM host, use the CUDA 13 toolkit with `nvcc` on `PATH`,
+On the vLLM host, use the CUDA 13 toolkit with `nvcc` on `PATH`,
 vLLM 0.32.0, and the NeMo Speech plugin. Allow about 100 GB of disk space.
 NVIDIA's environment instructions include the GPU requirements and checkpoint
 setup. [NVIDIA model card](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-FP8#environment-setup)
@@ -104,29 +78,94 @@ differences before increasing concurrency on a shared GPU.
 
 ## Run the API container
 
-Set `API_KEY` and the vLLM settings in `.env`. Mount the installed directory
-read-only and make it importable via `PYTHONPATH`. Mount any separate local
-model or license files at the locations expected by your air-gapped SDK.
+### Build the image and verify GPU access
+
+Run the Docker commands from the repository root. Install the NVIDIA driver and
+Container Toolkit on the Docker host. The examples use Docker's CDI device
+support. [NVIDIA Container Toolkit setup](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 
 ```bash
-docker build -f app/Dockerfile --target production -t stt-api .
-docker run --rm --gpus all --env-file .env -p 8000:8000 \
-  --mount type=bind,source=/srv/stt/pyannote-packages,target=/opt/pyannote,readonly \
-  -e PYTHONPATH=/opt/pyannote stt-api
+docker build -f app/Dockerfile --target production -t stt-api:local .
+docker run --rm --device nvidia.com/gpu=all --entrypoint nvidia-smi stt-api:local -L
 ```
 
-The mount must be readable by the container's non-root user. If vLLM runs in
-another container, attach the API to the same network with `--network` and use
-the vLLM service name in `NEMOTRON_BASE_URL`.
+You can bake the staged packages into a local image using
+[Dockerfile.pyannote](../app/Dockerfile.pyannote). The named build context is
+the installed package directory. The image copies it to `/opt/pyannote`
+and sets `PYTHONPATH` accordingly. Keep download credentials out of the named
+context.
+
+```bash
+docker build -f app/Dockerfile.pyannote \
+  --build-context pyannote_packages=/srv/stt/pyannote-packages \
+  -t stt-api:pyannote .
+```
+
+### Connect the API to vLLM
+
+For vLLM listening on `127.0.0.1:8000` on the Docker host, use host networking
+and bind the STT API to `127.0.0.1:8001`. Set these values in `.env` for a local
+test. Replace the example bearer token for a shared deployment.
+
+```dotenv
+API_KEY=local-development-key
+NEMOTRON_BASE_URL=http://127.0.0.1:8000/v1
+TRANSCRIBE_MODEL=nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-FP8
+PYANNOTE_API_TOKEN=
+```
+
+An explicit empty `PYANNOTE_API_TOKEN` supplies the runtime argument required
+by the tested Local wheel in air-gapped mode. Omit the setting for SDK builds
+whose `Pipeline` constructor takes no token argument. Use the vendor download
+credential only during package staging. Mount any separate model or license
+files at the paths specified by your SDK.
+
+Start the image with the packages baked in.
+
+```bash
+docker run --rm --network host --device nvidia.com/gpu=all --env-file .env \
+  --entrypoint /app/.venv/bin/uvicorn stt-api:pyannote \
+  app.main:create_app --factory --host 127.0.0.1 --port 8001 \
+  --log-config /app/logging-config.yaml
+```
+
+For package updates independent of the image, start the base image with a
+read-only mount instead.
+
+```bash
+docker run --rm --network host --device nvidia.com/gpu=all --env-file .env \
+  --mount type=bind,source=/srv/stt/pyannote-packages,target=/opt/pyannote,readonly \
+  -e PYTHONPATH=/opt/pyannote --entrypoint /app/.venv/bin/uvicorn stt-api:local \
+  app.main:create_app --factory --host 127.0.0.1 --port 8001 \
+  --log-config /app/logging-config.yaml
+```
+
+For vLLM in another container, attach the API to the same Docker network and
+use the vLLM service name in `NEMOTRON_BASE_URL`. For vLLM on another host, use
+its reachable address. With bridge networking, use the image's default command,
+leave `PORT=8000`, and publish the API with `-p 127.0.0.1:8001:8000` if it only
+needs to be reachable from the Docker host.
 
 ## Run the real-world smoke test
+
+From a second terminal, check the container and transcribe a short recording.
+Use the bearer token configured in `.env`.
+
+```bash
+curl -fsS http://127.0.0.1:8001/health
+curl --fail-with-body http://127.0.0.1:8001/v1/audio/transcriptions \
+  -H 'Authorization: Bearer local-development-key' \
+  -F 'file=@/path/to/sample.wav' \
+  -F transcription_word_timestamps=true
+```
 
 On a GPU host with compatible runtime libraries, point the test at the
 installed SDK and a short recording containing speech. Use the same vLLM
 settings as in production.
 
 ```bash
-PYTHONPATH=/srv/stt/pyannote-packages STT_TEST_AUDIO=/path/to/sample.wav \
+PYTHONPATH=/srv/stt/pyannote-packages PYANNOTE_API_TOKEN= \
+  STT_TEST_AUDIO=/path/to/sample.wav \
   uv run --locked pytest app/tests_with_gpu -v
 ```
 

@@ -1,6 +1,6 @@
 # STT API
 
-FastAPI speech-to-text API using a mounted **pyannoteAI Local** SDK for
+FastAPI speech-to-text API using the **pyannoteAI Local** SDK for
 diarization and an external **vLLM** deployment of NVIDIA Nemotron 3.5 Transcribe for speech recognition. The API returns the segment and word format used by
 [meet-whisperx](https://github.com/suitenumerique/meet-whisperx).
 
@@ -19,8 +19,8 @@ endpoint. They run on CPU with public dependencies.
 
 ## Deployment
 
-The [deployment guide](docs/deployment.md) covers the air-gapped pyannote
-mount, the PoC's vLLM configuration, and the real-world smoke test. The API
+The [deployment guide](docs/deployment.md) covers GPU Docker setup, staging
+the air-gapped pyannote packages, vLLM configuration, and the smoke test. The API
 listens on port 8000 by default and serves interactive documentation at
 <http://localhost:8000/docs>.
 
