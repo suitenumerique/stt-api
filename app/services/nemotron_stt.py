@@ -3,7 +3,9 @@
 import logging
 import wave
 from base64 import b64encode
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from io import BytesIO
 from math import isfinite
 from time import perf_counter
@@ -39,9 +41,11 @@ class NemotronSTT:
         timeout_seconds: float,
         base_url: str,
         api_key: SecretStr | None,
+        concurrent_clips: int = 1,
     ):
         self._model = model
         self._max_clip_seconds = max_clip_seconds
+        self._concurrent_clips = concurrent_clips
         self.options: NemotronOptions | None = None
         self.unaligned_transcripts: list[str] = []
         self._completion_url = f"{base_url.rstrip('/')}/chat/completions"
@@ -173,25 +177,36 @@ class NemotronSTT:
             duration = num_samples / self.sample_rate
             logger.info(
                 "Prepared Nemotron audio in %.3fs (audio=%.3fs, clips=%d, "
-                "clip_limit=%ds, word_timestamps=%s)",
+                "clip_limit=%ds, concurrent_clips=%d, word_timestamps=%s)",
                 perf_counter() - started,
                 duration,
                 len(clip_starts),
                 self.target_max_duration,
+                self._concurrent_clips,
                 options.word_timestamps,
             )
+            clips = (
+                (start, min(start + max_samples, num_samples)) for start in clip_starts
+            )
+            transcribe_clip = partial(
+                self._transcribe_clip, waveform=waveform, prompt=prompt, options=options
+            )
+            executor = (
+                ThreadPoolExecutor(max_workers=self._concurrent_clips)
+                if self._concurrent_clips > 1 and len(clip_starts) > 1
+                else None
+            )
             words = []
-            for start in clip_starts:
-                clip = (start, min(start + max_samples, num_samples))
-                text, clip_words = self._transcribe_clip(
-                    clip,
-                    waveform=waveform,
-                    prompt=prompt,
-                    options=options,
-                )
-                words.extend(clip_words)
-                if text:
-                    self.unaligned_transcripts.append(text)
+            try:
+                # Both maps yield results in audio order. Workers only return results.
+                map_clips = executor.map if executor is not None else map
+                for text, clip_words in map_clips(transcribe_clip, clips):
+                    words.extend(clip_words)
+                    if text:
+                        self.unaligned_transcripts.append(text)
+            finally:
+                if executor is not None:
+                    executor.shutdown(cancel_futures=True)
             elapsed = perf_counter() - started
             logger.info(
                 "Finished Nemotron ASR in %.3fs (audio=%.3fs, clips=%d, words=%d)",

@@ -97,7 +97,10 @@ vLLM requires a bearer token. Keep `NEMOTRON_MAX_CLIP_SECONDS` within the
 server's audio limit. The `audio.length` value is measured in samples at
 16 kHz, so 300 seconds requires 4,800,000 samples. Also check the server's
 decode and context limits if increasing the clip duration. vLLM schedules and
-batches incoming requests. The API sends one request per clip, in order.
+batches incoming requests. `NEMOTRON_CONCURRENT_CLIPS` controls how many clips
+the API sends concurrently within each pyannote audio group. The default is
+`1`. The API returns results in clip order. Measure GPU memory and output
+differences before increasing concurrency on a shared GPU.
 
 ## Run the API container
 
