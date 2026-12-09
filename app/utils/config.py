@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     nemotron_timeout_seconds: FiniteFloat = Field(default=300, gt=0)
     nemotron_max_clip_seconds: int = Field(default=300, ge=1)
     nemotron_concurrent_clips: int = Field(default=1, ge=1)
+    pyannote_api_token: SecretStr | None = None
     diarization_batch_size: int = Field(default=8, ge=8)
     diarization_mode: Literal["accuracy", "balance", "speed"] = "accuracy"
     supported_languages: list[str] = ["en", "fr", "nl", "de"]

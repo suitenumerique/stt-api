@@ -132,6 +132,7 @@ Environment variables override `.env` values.
 | `NEMOTRON_MAX_CLIP_SECONDS` | `300` | Maximum audio seconds per vLLM request, minimum 1 |
 | `NEMOTRON_CONCURRENT_CLIPS` | `1` | Maximum in-flight vLLM requests per pyannote audio group |
 | `NEMOTRON_TIMEOUT_SECONDS` | `300` | HTTP timeout in seconds for each Nemotron request phase. Must be positive and finite |
+| `PYANNOTE_API_TOKEN` | Unset | Set explicitly to an empty value for air-gapped SDK builds that require the token argument |
 | `DIARIZATION_MODE` | `accuracy` | `accuracy`, `balance`, or `speed` |
 | `SUPPORTED_LANGUAGES` | `["en","fr","nl","de"]` | Accepted language hints, as a JSON list |
 | `PORT` | `8000` | Server port |

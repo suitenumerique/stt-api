@@ -109,7 +109,14 @@ class TranscriptionService:
             settings.diarization_batch_size,
             settings.diarization_mode,
         )
+        # Some Local builds require the token argument even in air-gapped mode.
+        pipeline_args = (
+            ()
+            if settings.pyannote_api_token is None
+            else (settings.pyannote_api_token.get_secret_value(),)
+        )
         self.pipeline = Pipeline(
+            *pipeline_args,
             batch_size=settings.diarization_batch_size,
             mode=settings.diarization_mode,
         )
