@@ -17,7 +17,7 @@ def test_real_transcription_response():
     if not audio_path:
         pytest.skip("Set STT_TEST_AUDIO to a short audio file containing speech")
     settings = Settings()
-    headers = {"Authorization": f"Bearer {settings.api_key}"}
+    headers = {"Authorization": f"Bearer {settings.api_key.get_secret_value()}"}
     with (
         TestClient(create_app(settings)) as client,
         Path(audio_path).open("rb") as audio,

@@ -13,9 +13,11 @@ def check_api_key(
     settings: Annotated[Settings, Depends(get_settings)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Security(auth_scheme)],
 ) -> None:
-    if not settings.api_key:
+    """Validate the bearer token unless an empty API key disables authentication."""
+    api_key = settings.api_key.get_secret_value()
+    if not api_key:
         return
     if credentials is None or not compare_digest(
-        credentials.credentials.encode(), settings.api_key.encode()
+        credentials.credentials.encode(), api_key.encode()
     ):
         raise HTTPException(status_code=403, detail="Invalid API key.")

@@ -9,7 +9,7 @@ DEFAULT_TRANSCRIBE_MODEL = "nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B-FP8"
 
 
 class Settings(BaseSettings):
-    api_key: str
+    api_key: SecretStr
     app_name: str = "stt-api"
     app_version: str = APP_VERSION
     transcribe_model: str = DEFAULT_TRANSCRIBE_MODEL
