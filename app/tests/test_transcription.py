@@ -217,7 +217,7 @@ def test_service_uses_existing_file_and_resets_request_state(
     assert service.transcribe(
         audio_path,
         transcription=NemotronOptions(
-            None, DEFAULT_TRANSCRIPTION_PROMPT, True, 0, 1, 0, 2048
+            None, DEFAULT_TRANSCRIPTION_PROMPT, True, 0, 1, 0, 4096
         ),
         diarization=diarization,
     ).segments

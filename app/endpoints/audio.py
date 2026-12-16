@@ -61,7 +61,7 @@ def audio_transcriptions(
     ] = 0,
     transcription_max_tokens: Annotated[
         int, Form(ge=1, description="Maximum Nemotron output tokens per clip.")
-    ] = 2048,
+    ] = 4096,
     # Diarization options for Pyannote.
     diarization_num_speakers: Annotated[
         int | None,

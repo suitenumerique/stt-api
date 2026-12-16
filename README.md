@@ -83,7 +83,7 @@ use the defaults.
 | `transcription_temperature` | `0` | 0 to 2 |
 | `transcription_top_p` | `1` | Greater than 0 and at most 1 |
 | `transcription_seed` | `0` | Signed 64-bit integer |
-| `transcription_max_tokens` | `2048` | Positive integer, measured in output tokens per clip |
+| `transcription_max_tokens` | `4096` | Positive integer, measured in output tokens per clip |
 
 With `transcription_word_timestamps=true` (the default), the response contains `segments` with `start`, `end`, `text`, `words`, and
 `speaker`. The flat `word_segments` list contains `word`, `start`, `end`,

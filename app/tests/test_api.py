@@ -24,7 +24,7 @@ def test_transcription_contract(client, service_factory):
     assert response.status_code == 200
     service = service_factory.return_value
     assert service.transcribe.call_args.kwargs["transcription"] == NemotronOptions(
-        None, DEFAULT_TRANSCRIPTION_PROMPT, True, 0, 1, 0, 2048
+        None, DEFAULT_TRANSCRIPTION_PROMPT, True, 0, 1, 0, 4096
     )
     body = response.json()
     segment = body["segments"][0]

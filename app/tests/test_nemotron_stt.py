@@ -145,8 +145,8 @@ def test_rejects_incomplete_transcriptions(
             model="custom/nemotron",
             usage={
                 "prompt_tokens": 3800,
-                "completion_tokens": 2048,
-                "total_tokens": 5848,
+                "completion_tokens": 4096,
+                "total_tokens": 7896,
             },
         )
     response = httpx.Response(
@@ -164,13 +164,13 @@ def test_rejects_incomplete_transcriptions(
             (0, 1),
             waveform=samples,
             prompt="Transcribe",
-            options=NemotronOptions(None, "Transcribe", True, 0, 1, 0, 2048),
+            options=NemotronOptions(None, "Transcribe", True, 0, 1, 0, 4096),
         )
-    assert f"finish_reason={finish_reason!r}, requested_max_tokens=2048" in caplog.text
+    assert f"finish_reason={finish_reason!r}, requested_max_tokens=4096" in caplog.text
     if finish_reason == "length":
         assert "response_id='chatcmpl-test', model='custom/nemotron'" in caplog.text
         assert (
-            "prompt_tokens=3800, completion_tokens=2048, total_tokens=5848"
+            "prompt_tokens=3800, completion_tokens=4096, total_tokens=7896"
             in caplog.text
         )
     else:
