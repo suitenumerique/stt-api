@@ -1,6 +1,6 @@
 [project]
 name = "stt-api"
-version = "0.1.1"
+version = "0.1.2"
 description = "La Suite speech-to-text API"
 requires-python = ">=3.13,<3.14"
 license = { text = "MIT" }
