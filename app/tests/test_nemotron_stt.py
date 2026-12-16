@@ -130,14 +130,28 @@ def test_apply_sends_wav_requests_in_clip_order(
     ],
 )
 def test_rejects_incomplete_transcriptions(
-    adapter, finish_reason, alignment, message, monkeypatch
+    adapter, finish_reason, alignment, message, monkeypatch, caplog
 ):
+    caplog.set_level("INFO", logger="api")
+    completion = {
+        "choices": [
+            {"finish_reason": finish_reason, "message": {"content": "partial text"}}
+        ],
+        "ctc_timestamps": alignment,
+    }
+    if finish_reason == "length":
+        completion.update(
+            id="chatcmpl-test",
+            model="custom/nemotron",
+            usage={
+                "prompt_tokens": 3800,
+                "completion_tokens": 2048,
+                "total_tokens": 5848,
+            },
+        )
     response = httpx.Response(
         200,
-        json={
-            "choices": [{"finish_reason": finish_reason}],
-            "ctc_timestamps": alignment,
-        },
+        json=completion,
         request=httpx.Request("POST", "http://nemotron:8000/v1/chat/completions"),
     )
     monkeypatch.setattr(adapter._client, "post", Mock(return_value=response))
@@ -152,3 +166,16 @@ def test_rejects_incomplete_transcriptions(
             prompt="Transcribe",
             options=NemotronOptions(None, "Transcribe", True, 0, 1, 0, 2048),
         )
+    assert f"finish_reason={finish_reason!r}, requested_max_tokens=2048" in caplog.text
+    if finish_reason == "length":
+        assert "response_id='chatcmpl-test', model='custom/nemotron'" in caplog.text
+        assert (
+            "prompt_tokens=3800, completion_tokens=2048, total_tokens=5848"
+            in caplog.text
+        )
+    else:
+        assert (
+            "prompt_tokens=None, completion_tokens=None, total_tokens=None"
+            in caplog.text
+        )
+    assert "partial text" not in caplog.text

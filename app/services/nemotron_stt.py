@@ -116,6 +116,24 @@ class NemotronSTT:
             result = response.json()
             choice = result["choices"][0]
             finish_reason = choice["finish_reason"]
+            usage = result.get("usage")
+            if not isinstance(usage, dict):
+                usage = {}
+            # Log the token budget before rejecting a truncated completion.
+            logger.info(
+                "Nemotron vLLM response for clip %.3f-%.3fs "
+                "(response_id=%r, model=%r, finish_reason=%r, requested_max_tokens=%d, "
+                "prompt_tokens=%s, completion_tokens=%s, total_tokens=%s)",
+                offset,
+                end_time,
+                result.get("id"),
+                result.get("model"),
+                finish_reason,
+                options.max_tokens,
+                usage.get("prompt_tokens"),
+                usage.get("completion_tokens"),
+                usage.get("total_tokens"),
+            )
             if finish_reason != "stop":
                 raise ValueError(f"unexpected finish reason: {finish_reason}")
             if not options.word_timestamps:
