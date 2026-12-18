@@ -3,7 +3,7 @@
 ## Prepare the pyannote packages
 
 Follow pyannoteAI's instructions to obtain the air-gapped Local SDK and
-`pyannoteai-stt`. The tested versions are Local 4.2.0 and STT 0.2.1.
+`pyannoteai-stt`. The tested versions are Local 5.0.0 and STT 0.3.0.
 Install both with their dependencies, including Local's `io` extra, into a
 fresh directory readable by the API container (UID 1000 by default). Use
 Linux x86_64 wheels compatible with Python 3.13.
@@ -13,7 +13,7 @@ For example, with the vendor and dependency wheels in `/srv/stt/wheelhouse`:
 ```bash
 uv pip install --python 3.13 --target /srv/stt/pyannote-packages \
   --offline --no-index --find-links /srv/stt/wheelhouse --only-binary=:all: \
-  'pyannoteai-local[io]==4.2.0' 'pyannoteai-stt==0.2.1'
+  'pyannoteai-local[io]==5.0.0' 'pyannoteai-stt==0.3.0'
 ```
 
 ## Run the Nemotron FP8 PoC on vLLM

@@ -107,7 +107,7 @@ estimate the count automatically. Counts must be positive integers.
 Combining an exact count with a bound or setting the minimum above the
 maximum returns 400.
 
-PyannoteAI Local 4.2.0 supports these additional request options:
+PyannoteAI Local 5.0.0 supports these additional request options:
 
 | Body field | SDK default | Purpose |
 | ---------- | ----------- | ------- |
